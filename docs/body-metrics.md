@@ -5,7 +5,8 @@
 - 点指标直接聚焦数字输入。双侧默认先左后右，一次保存两条同时间戳记录；也可切换仅左或仅右。
 - 测量条件、设备、备注在输入页展开填写；保存后的提示提供 10 秒撤销入口。
 - 自定义指标保留在首页，导入的未知指标也会生成录入按钮。
-- 最近列表显示 20 条，CSV 导出包含全部记录。CSV schema 保持 `timestamp,metric,value,unit,side,condition,device,note`。导入支持 BOM、CRLF、多行引号字段及列顺序调整，按八字段内容去重（时间归一化后比较），先完整校验再合并，错误文件不部分导入。
+- 每条记录支持修改和删除。修改回填数值、测量时间、侧别、条件、设备和备注，保留记录 ID；未调整时间时保留原始时间戳精度。删除先确认，新增、修改和删除后均有 10 秒撤销入口。检测到其他页面已更改该记录时停止覆盖。
+- 最近列表默认显示 20 条，可逐次展开更早记录进行管理；CSV 导出包含全部记录。CSV schema 保持 `timestamp,metric,value,unit,side,condition,device,note`。导入支持 BOM、CRLF、多行引号字段及列顺序调整，按八字段内容去重（时间归一化后比较），先完整校验再合并，错误文件不部分导入。
 - 记录采用 ISO 8601 UTC 时间，界面显示本地时间；左右侧为 L / R，无侧别为空。
 - 存储键为 `everyday_toolkit_body_metrics_v1`，包括 records 和 custom。仅当前浏览器和来源可见，不上传、不跨设备同步。原 ChatGPT 附件未提供，无法确认旧版 localStorage 键，旧版记录请通过 CSV 转入。
 - 访问地址、浏览器或独立文件改变时，本地存储可能不同；先导出再迁移。iPhone 上建议通过已托管的网站在 Safari 使用。单文件可在支持执行本地 HTML 的浏览器中打开，文件预览器不等同于浏览器。
@@ -22,6 +23,7 @@ node tests/worlds.test.cjs
 
 ```sh
 BODY_METRICS_URL=http://127.0.0.1:8765 node tests/body-metrics.browser.cjs
+BODY_METRICS_URL=http://127.0.0.1:8765 node tests/body-metrics-edit.browser.cjs
 ```
 
 如 Chromium 安装位置不同，可用 `CHROME_PATH` 指定可执行文件。浏览器测试使用隔离上下文，不会写入用户已有记录。已检查 320 / 375 / 390 / 430px 手机宽度、桌面宽度及 360px 可视高度模拟键盘空间。实际 iPhone Safari 的键盘和下载交互仍需真机确认。

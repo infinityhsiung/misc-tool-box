@@ -7,8 +7,8 @@
   <meta name="description" content="快速记录围度与握力，数据保存在当前浏览器，支持 CSV 导入与导出。">
   <title>身体记录 · Everyday Toolkit</title>
   <link rel="stylesheet" href="toolkit.css">
-  <link rel="stylesheet" href="body-metrics.css">
-  <script src="body-metrics.js" defer></script>
+  <link rel="stylesheet" href="body-metrics.css?v=1.2.1">
+  <script src="body-metrics.js?v=1.2.1" defer></script>
 </head>
 <body>
   <main class="shell body-page">
@@ -23,6 +23,7 @@
       <div class="section-label"><h2 id="recent-title">最近记录</h2><span id="record-count">0 条</span></div>
       <p class="empty" id="empty-state">还没有记录。点上方的指标开始。</p>
       <div id="recent-list" class="recent-list"></div>
+      <button type="button" id="load-more" class="soft-button load-more" hidden>显示更早的记录</button>
       <p id="recent-hint" class="muted" hidden>显示最近 20 条 · 导出包含全部记录</p>
     </section>
     <section class="data-panel panel" aria-label="数据备份">
@@ -31,7 +32,7 @@
       <p class="muted">数据仅保存在当前浏览器，不会跨设备同步。请定期导出备份；清除网站数据会删除记录。</p>
       <p class="data-feedback" id="data-feedback" role="status"></p>
     </section>
-    <footer>Body Metrics · Everyday Toolkit</footer>
+    <footer>Body Metrics · Everyday Toolkit · v1.2.1</footer>
   </main>
 
   <dialog id="entry-dialog" class="entry-dialog" aria-labelledby="entry-title">
@@ -43,7 +44,7 @@
           <div id="first-field" class="value-field"><label for="value-first"><span id="first-label">数值</span><span class="value-unit"></span></label><input id="value-first" type="text" inputmode="decimal" enterkeyhint="done" placeholder="0.0" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="entry-error"><span class="previous-value" id="first-previous"></span></div>
           <div id="second-field" class="value-field" hidden><label for="value-second">右侧<span class="value-unit"></span></label><input id="value-second" type="text" inputmode="decimal" enterkeyhint="done" placeholder="0.0" autocomplete="off" aria-describedby="entry-error"><span class="previous-value" id="second-previous"></span></div>
         </div>
-        <details id="entry-details"><summary>测量条件 / 设备 / 备注</summary><div class="details-fields"><label>测量条件<input id="condition" type="text" maxlength="100" placeholder="如 relaxed / max"></label><label>设备<input id="device" type="text" maxlength="100" placeholder="可选"></label><label>备注<textarea id="note" rows="2" maxlength="2000" placeholder="可选"></textarea></label></div></details>
+        <details id="entry-details"><summary id="details-summary">测量条件 / 设备 / 备注</summary><div id="edit-fields" class="details-fields" hidden><label>测量时间<input id="edit-time" type="datetime-local" step="1"></label><label>侧别<select id="edit-side"><option value="">无侧别</option><option value="L">左侧</option><option value="R">右侧</option></select></label></div><div class="details-fields"><label>测量条件<input id="condition" type="text" maxlength="100" placeholder="如 relaxed / max"></label><label>设备<input id="device" type="text" maxlength="100" placeholder="可选"></label><label>备注<textarea id="note" rows="2" maxlength="2000" placeholder="可选"></textarea></label></div></details>
       </div>
       <p id="entry-error" class="entry-error" role="alert"></p>
       <button type="submit" id="save-entry" class="primary-button">保存</button>

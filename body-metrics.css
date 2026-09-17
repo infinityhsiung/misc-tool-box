@@ -63,3 +63,11 @@
 .toast button { background: transparent; color: #cfebce; border: 0; min-width: 44px; min-height: 44px; font-size: 14px; }
 @media (min-width: 600px) and (min-height: 700px) { .entry-dialog { margin-top: 12vh; } }
 @media (max-height: 450px) { .entry-header { margin-bottom: 4px; } .entry-header .muted, .previous-value { display: none; } .side-controls { margin-bottom: 6px; } .side-controls button { min-height: 40px; } .value-field { padding: 6px 10px; } }
+
+.record-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 6px; border-top: 1px solid var(--line); margin-top: 4px; padding-top: 2px; }
+.record-actions button { min-height: 44px; min-width: 58px; padding: 4px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--green); font-size: 13px; }
+.record-actions button:active { background: #eef4e9; }
+.record-actions .delete-record { color: #99412c; }
+.load-more { width: 100%; margin-top: 10px; }
+#edit-fields { margin-bottom: 10px; }
+.details-fields select { width: 100%; min-height: 44px; padding: 8px; font: inherit; font-size: 16px; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 9px; }

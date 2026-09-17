@@ -86,7 +86,8 @@ if (typeof document !== 'undefined') initializeBodyMetrics();
 function initializeBodyMetrics() {
   const $ = id => document.getElementById(id);
   let state = { version: 1, records: [], custom: [] };
-  let activeMetric = null, sideMode = 'both', lastBatch = [], toastTimer;
+  let activeMetric = null, sideMode = 'both', editingRecord = null, undoChange = null, toastTimer;
+  let visibleCount = 20, lastCommitError = '';
   const uuid = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
   const dateFormatter = new Intl.DateTimeFormat('zh-CN', { year: '2-digit', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   const dateText = timestamp => dateFormatter.format(new Date(timestamp));
@@ -111,6 +112,7 @@ function initializeBodyMetrics() {
 
   function commit(change) {
     try {
+      lastCommitError = '';
       const next = readState();
       change(next);
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
@@ -118,7 +120,11 @@ function initializeBodyMetrics() {
       $('storage-error').hidden = true;
       render();
       return true;
-    } catch { storageError(); return false; }
+    } catch (error) {
+      lastCommitError = error.name === 'RecordConflict' ? error.message : '保存失败，输入仍然保留。请检查浏览器存储后重试。';
+      if (error.name !== 'RecordConflict') storageError();
+      return false;
+    }
   }
 
   function allMetrics() {
@@ -166,10 +172,13 @@ function initializeBodyMetrics() {
     $('record-count').textContent = state.records.length + ' 条';
     $('empty-state').hidden = state.records.length > 0;
     $('recent-hint').hidden = state.records.length <= 20;
+    $('recent-hint').textContent = `显示 ${Math.min(visibleCount, state.records.length)} / ${state.records.length} 条 · 导出包含全部记录`;
+    $('load-more').hidden = state.records.length <= visibleCount;
     const recent = document.createDocumentFragment();
-    for (const record of sortedRecords().slice(0, 20)) {
+    for (const record of sortedRecords().slice(0, visibleCount)) {
       const metric = metrics.find(metric => metric.id === record.metric && metric.unit === record.unit);
       const item = node('article', 'record');
+      item.dataset.recordId = record.id;
       item.append(node('strong', '', (metric?.name || record.metric) + (record.side ? ' · ' + (record.side === 'L' ? '左' : '右') : '')));
       const reading = node('span', 'reading', String(record.value) + ' ');
       reading.append(node('small', '', record.unit)); item.append(reading);
@@ -177,10 +186,57 @@ function initializeBodyMetrics() {
       item.append(time);
       const detail = [record.condition, record.device, record.note].filter(Boolean).join(' · ');
       if (detail) item.append(node('span', 'record-detail', detail));
+      const actions = node('div', 'record-actions');
+      const edit = node('button', '', '修改'), remove = node('button', 'delete-record', '删除');
+      edit.type = remove.type = 'button';
+      edit.addEventListener('click', () => editRecord(record));
+      remove.addEventListener('click', () => deleteRecord(record));
+      actions.append(edit, remove); item.append(actions);
       recent.append(item);
     }
     $('recent-list').replaceChildren(recent);
   }
+
+  function conflict(message) {
+    const error = new Error(message); error.name = 'RecordConflict'; throw error;
+  }
+
+  function sameRecord(a, b) { return a && b && a.id === b.id && recordSignature(a) === recordSignature(b); }
+
+  function showToast(message, undo = null) {
+    clearTimeout(toastTimer); undoChange = undo;
+    $('toast-text').textContent = message;
+    $('undo-save').hidden = !undo; $('toast').hidden = false;
+    toastTimer = setTimeout(() => { $('toast').hidden = true; undoChange = null; }, 10000);
+  }
+
+  function localDateTime(timestamp) {
+    const date = new Date(timestamp);
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+  }
+
+  function editRecord(record) {
+    const metric = allMetrics().find(metric => metric.id === record.metric && metric.unit === record.unit);
+    openEntry({ ...(metric || { id: record.metric, name: record.metric, unit: record.unit }), paired: false }, record);
+  }
+
+  function deleteRecord(record) {
+    const metric = allMetrics().find(metric => metric.id === record.metric && metric.unit === record.unit);
+    const label = `${metric?.name || record.metric}${record.side ? ' · ' + (record.side === 'L' ? '左' : '右') : ''} ${record.value} ${record.unit}`;
+    if (!window.confirm(`删除这条记录？\n${label}\n${dateText(record.timestamp)}`)) return;
+    let position;
+    if (!commit(next => {
+      position = next.records.findIndex(item => item.id === record.id);
+      if (position < 0 || !sameRecord(next.records[position], record)) conflict('这条记录已发生变化，请刷新后重试。');
+      next.records.splice(position, 1);
+    })) { showToast(lastCommitError); return; }
+    showToast('已删除记录', next => {
+      if (next.records.some(item => item.id === record.id)) conflict('这条记录已恢复，无需重复撤销。');
+      next.records.splice(Math.min(position, next.records.length), 0, record);
+    });
+  }
+
+  $('load-more').addEventListener('click', () => { visibleCount += 20; render(); });
 
   function previous(side) {
     const record = sortedRecords().find(record => record.metric === activeMetric.id && record.unit === activeMetric.unit && record.side === side);
@@ -200,21 +256,36 @@ function initializeBodyMetrics() {
   }
 
   function updateAction() {
+    if (editingRecord) { $('save-entry').textContent = '保存修改'; return; }
     const needsRight = activeMetric?.paired && sideMode === 'both' && !$('value-second').value.trim();
     $('save-entry').textContent = needsRight ? '下一步 · 右侧 →' : (activeMetric?.paired && sideMode === 'both' ? '保存左右两侧' : '保存记录');
   }
 
-  function openEntry(metric) {
-    activeMetric = metric; sideMode = 'both';
+  function openEntry(metric, record = null) {
+    activeMetric = metric; sideMode = 'both'; editingRecord = record;
     $('entry-form').reset(); $('entry-details').open = false;
     $('entry-error').textContent = '';
-    $('entry-title').textContent = metric.name;
+    $('entry-title').textContent = (record ? '修改 · ' : '') + metric.name;
     $('entry-hint').textContent = metric.paired ? '左 → 右，一次保存。也可只记单侧。' : '输入本次测量值，时间自动记录。';
     $('condition').value = metric.condition || '';
     document.querySelectorAll('.value-unit').forEach(item => { item.textContent = metric.unit; });
     document.querySelectorAll('.value-field input').forEach(input => input.removeAttribute('aria-invalid'));
     $('side-controls').hidden = !metric.paired;
+    $('edit-fields').hidden = !record;
+    $('details-summary').textContent = record ? '时间 / 侧别 / 测量详情' : '测量条件 / 设备 / 备注';
+    if (record) {
+      $('value-first').value = record.value;
+      $('condition').value = record.condition;
+      $('device').value = record.device;
+      $('note').value = record.note;
+      for (const key of ['condition', 'device', 'note']) $(key).dataset.originalValue = $(key).value;
+      $('edit-side').value = record.side;
+      $('edit-time').value = localDateTime(record.timestamp);
+      $('edit-time').dataset.originalValue = $('edit-time').value;
+      $('entry-hint').textContent = `${dateText(record.timestamp)} · ${record.side === 'L' ? '左侧' : record.side === 'R' ? '右侧' : '无侧别'} · 仅修改这一条`;
+    }
     updateSides();
+    if (record) $('first-previous').textContent = `原值 ${record.value} ${record.unit}`;
     $('entry-dialog').showModal();
     // Keep focus inside the original tap handler so iOS can open the decimal keyboard.
     $('value-first').focus();
@@ -222,7 +293,8 @@ function initializeBodyMetrics() {
 
   function closeEntry() {
     $('entry-dialog').close();
-    const button = [...document.querySelectorAll('[data-metric]')].find(button => button.dataset.metric === activeMetric?.id);
+    const row = [...document.querySelectorAll('[data-record-id]')].find(item => item.dataset.recordId === editingRecord?.id);
+    const button = editingRecord ? row?.querySelector('button') : [...document.querySelectorAll('[data-metric]')].find(button => button.dataset.metric === activeMetric?.id);
     button?.focus({ preventScroll: true });
   }
 
@@ -244,6 +316,27 @@ function initializeBodyMetrics() {
   $('entry-form').addEventListener('submit', event => {
     event.preventDefault();
     try {
+      if (editingRecord) {
+        const original = editingRecord;
+        const enteredTime = $('edit-time').value;
+        if (!enteredTime || !Number.isFinite(new Date(enteredTime).getTime())) throw new Error('请输入有效的测量时间。');
+        const updated = { ...original, value: getValue('value-first'), side: $('edit-side').value,
+          timestamp: enteredTime === $('edit-time').dataset.originalValue ? original.timestamp : new Date(enteredTime).toISOString() };
+        for (const key of ['condition', 'device', 'note']) updated[key] = $(key).value === $(key).dataset.originalValue ? original[key] : $(key).value;
+        if (!validRecord(updated)) throw new Error('请输入有效的测量时间和侧别。');
+        if (!commit(next => {
+          const index = next.records.findIndex(item => item.id === original.id);
+          if (index < 0 || !sameRecord(next.records[index], original)) conflict('这条记录已在其他页面修改或删除，请关闭后重新打开。');
+          next.records[index] = updated;
+        })) { $('entry-error').textContent = lastCommitError; return; }
+        closeEntry();
+        showToast('已保存修改', next => {
+          const index = next.records.findIndex(item => item.id === updated.id);
+          if (index < 0 || !sameRecord(next.records[index], updated)) conflict('记录已再次变化，无法撤销这次修改。');
+          next.records[index] = original;
+        });
+        return;
+      }
       const both = activeMetric.paired && sideMode === 'both';
       const readings = [];
       if (!activeMetric.paired || sideMode !== 'R') readings.push({ value: getValue('value-first'), side: activeMetric.paired ? 'L' : '' });
@@ -251,20 +344,19 @@ function initializeBodyMetrics() {
       if (activeMetric.paired && sideMode !== 'L') readings.push({ value: getValue('value-second'), side: 'R' });
       const timestamp = new Date().toISOString();
       const batch = readings.map(reading => ({ id: uuid(), timestamp, metric: activeMetric.id, ...reading, unit: activeMetric.unit, condition: $('condition').value.trim(), device: $('device').value.trim(), note: $('note').value.trim() }));
-      if (!commit(next => next.records.push(...batch))) { $('entry-error').textContent = '保存失败，输入仍然保留。请检查浏览器存储后重试。'; return; }
-      lastBatch = batch.map(record => record.id);
+      if (!commit(next => next.records.push(...batch))) { $('entry-error').textContent = lastCommitError; return; }
       closeEntry();
-      clearTimeout(toastTimer);
-      $('toast-text').textContent = `已保存${batch.length === 2 ? '左右两侧' : '记录'}`;
-      $('undo-save').hidden = false; $('toast').hidden = false;
-      toastTimer = setTimeout(() => { $('toast').hidden = true; }, 10000);
+      showToast(`已保存${batch.length === 2 ? '左右两侧' : '记录'}`, next => {
+        if (batch.some(saved => !sameRecord(next.records.find(item => item.id === saved.id), saved))) conflict('记录已发生变化，无法撤销这次新增。');
+        next.records = next.records.filter(record => !batch.some(saved => saved.id === record.id));
+      });
     } catch (error) { $('entry-error').textContent = error.message; }
   });
 
   $('undo-save').addEventListener('click', () => {
-    if (commit(next => { next.records = next.records.filter(record => !lastBatch.includes(record.id)); })) {
-      lastBatch = []; $('toast-text').textContent = '已撤销本次记录'; $('undo-save').hidden = true;
-    }
+    if (!undoChange) return;
+    if (commit(undoChange)) showToast('已撤销');
+    else showToast(lastCommitError, undoChange);
   });
 
   $('custom-form').addEventListener('submit', event => {
