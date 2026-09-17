@@ -13,7 +13,7 @@
 .recent-section { margin: 20px 0 16px; }
 .recent-section .section-label { margin-bottom: 10px; }
 .recent-list { display: grid; gap: 6px; }
-.record { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
+.record-surface { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
 .record strong { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .record .reading { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; max-width: 180px; overflow-wrap: anywhere; text-align: right; }
 .reading small { font-size: 11px; font-weight: 400; }
@@ -64,10 +64,16 @@
 @media (min-width: 600px) and (min-height: 700px) { .entry-dialog { margin-top: 12vh; } }
 @media (max-height: 450px) { .entry-header { margin-bottom: 4px; } .entry-header .muted, .previous-value { display: none; } .side-controls { margin-bottom: 6px; } .side-controls button { min-height: 40px; } .value-field { padding: 6px 10px; } }
 
-.record-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 6px; border-top: 1px solid var(--line); margin-top: 4px; padding-top: 2px; }
-.record-actions button { min-height: 44px; min-width: 58px; padding: 4px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--green); font-size: 13px; }
-.record-actions button:active { background: #eef4e9; }
-.record-actions .delete-record { color: #99412c; }
+.record { position: relative; overflow: hidden; border-radius: 12px; background: #e0e7df; }
+.record-surface { position: relative; z-index: 1; min-height: 64px; transition: transform 180ms ease-out; touch-action: pan-y pinch-zoom; cursor: pointer; -webkit-user-select: none; user-select: none; }
+.record-surface:focus-visible { outline: 2px solid var(--green); outline-offset: -3px; }
+.swiping .record-surface { transition: none; }
+.record-actions { position: absolute; inset: 0 0 0 auto; display: flex; width: 144px; visibility: hidden; }
+.swipe-revealing .record-actions { visibility: visible; }
+.record-actions button { width: 72px; min-height: 44px; padding: 8px; border: 0; border-radius: 0; background: #687a74; color: #fff; font-size: 14px; }
+.record-actions .delete-record { background: #c84b43; }
+.record-actions button:focus-visible { outline: 2px solid white; outline-offset: -4px; }
+@media (prefers-reduced-motion: reduce) { .record-surface { transition: none; } }
 .load-more { width: 100%; margin-top: 10px; }
 #edit-fields { margin-bottom: 10px; }
 .details-fields select { width: 100%; min-height: 44px; padding: 8px; font: inherit; font-size: 16px; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 9px; }

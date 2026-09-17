@@ -87,7 +87,7 @@ function initializeBodyMetrics() {
   const $ = id => document.getElementById(id);
   let state = { version: 1, records: [], custom: [] };
   let activeMetric = null, sideMode = 'both', editingRecord = null, undoChange = null, toastTimer;
-  let visibleCount = 20, lastCommitError = '';
+  let visibleCount = 20, lastCommitError = '', openedRecord = null;
   const uuid = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
   const dateFormatter = new Intl.DateTimeFormat('zh-CN', { year: '2-digit', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   const dateText = timestamp => dateFormatter.format(new Date(timestamp));
@@ -146,6 +146,7 @@ function initializeBodyMetrics() {
   }
 
   function render() {
+    openedRecord = null;
     const metrics = allMetrics();
     const fragment = document.createDocumentFragment();
     for (const metric of metrics) {
@@ -169,7 +170,7 @@ function initializeBodyMetrics() {
     });
     fragment.append(add);
     $('metric-grid').replaceChildren(fragment);
-    $('record-count').textContent = state.records.length + ' 条';
+    $('record-count').textContent = state.records.length + ' 条' + (state.records.length ? ' · 左滑操作' : '');
     $('empty-state').hidden = state.records.length > 0;
     $('recent-hint').hidden = state.records.length <= 20;
     $('recent-hint').textContent = `显示 ${Math.min(visibleCount, state.records.length)} / ${state.records.length} 条 · 导出包含全部记录`;
@@ -179,23 +180,100 @@ function initializeBodyMetrics() {
       const metric = metrics.find(metric => metric.id === record.metric && metric.unit === record.unit);
       const item = node('article', 'record');
       item.dataset.recordId = record.id;
-      item.append(node('strong', '', (metric?.name || record.metric) + (record.side ? ' · ' + (record.side === 'L' ? '左' : '右') : '')));
+      const label = (metric?.name || record.metric) + (record.side ? ' · ' + (record.side === 'L' ? '左' : '右') : '');
+      const surface = node('div', 'record-surface');
+      surface.tabIndex = 0;
+      surface.setAttribute('role', 'button');
+      surface.setAttribute('aria-label', `${label}，${record.value} ${record.unit}，${dateText(record.timestamp)}，显示操作`);
+      surface.append(node('strong', '', label));
       const reading = node('span', 'reading', String(record.value) + ' ');
-      reading.append(node('small', '', record.unit)); item.append(reading);
+      reading.append(node('small', '', record.unit)); surface.append(reading);
       const time = node('time', '', dateText(record.timestamp)); time.dateTime = record.timestamp;
-      item.append(time);
+      surface.append(time);
       const detail = [record.condition, record.device, record.note].filter(Boolean).join(' · ');
-      if (detail) item.append(node('span', 'record-detail', detail));
+      if (detail) surface.append(node('span', 'record-detail', detail));
       const actions = node('div', 'record-actions');
       const edit = node('button', '', '修改'), remove = node('button', 'delete-record', '删除');
       edit.type = remove.type = 'button';
-      edit.addEventListener('click', () => editRecord(record));
-      remove.addEventListener('click', () => deleteRecord(record));
-      actions.append(edit, remove); item.append(actions);
+      actions.setAttribute('aria-label', label + '操作');
+      actions.id = 'record-actions-' + recent.childNodes.length;
+      surface.setAttribute('aria-controls', actions.id);
+      const swipe = attachSwipe(item, surface, actions);
+      edit.addEventListener('click', () => { swipe.setOpen(false); editRecord(record); });
+      remove.addEventListener('click', () => { swipe.setOpen(false); deleteRecord(record); });
+      actions.append(edit, remove); item.append(actions, surface);
       recent.append(item);
     }
     $('recent-list').replaceChildren(recent);
   }
+
+  function attachSwipe(item, surface, actions) {
+    const width = 144;
+    let open = false, gesture = null, suppressClickUntil = 0;
+    const swipe = { item, surface, setOpen };
+    function paint(offset) {
+      surface.style.transform = `translateX(${offset}px)`;
+      item.classList.toggle('swipe-revealing', offset < 0);
+    }
+    function setOpen(next) {
+      if (next && openedRecord && openedRecord !== swipe) openedRecord.setOpen(false);
+      open = next;
+      openedRecord = next ? swipe : openedRecord === swipe ? null : openedRecord;
+      item.classList.remove('swiping');
+      surface.setAttribute('aria-expanded', String(next));
+      actions.inert = !next;
+      actions.setAttribute('aria-hidden', String(!next));
+      paint(next ? -width : 0);
+    }
+    setOpen(false);
+    surface.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, start: open ? -width : 0, axis: null, offset: open ? -width : 0 };
+    });
+    surface.addEventListener('pointermove', event => {
+      if (!gesture || event.pointerId !== gesture.id) return;
+      const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
+      if (!gesture.axis && Math.max(Math.abs(dx), Math.abs(dy)) > 8) {
+        gesture.axis = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
+        if (gesture.axis === 'x') {
+          if (openedRecord && openedRecord !== swipe) openedRecord.setOpen(false);
+          surface.setPointerCapture(event.pointerId);
+          item.classList.add('swiping');
+        }
+      }
+      if (gesture.axis !== 'x') return;
+      gesture.offset = Math.max(-width, Math.min(0, gesture.start + dx));
+      paint(gesture.offset);
+    });
+    function finish(event, cancelled) {
+      if (!gesture || event.pointerId !== gesture.id) return;
+      const previous = gesture; gesture = null;
+      if (previous.axis) suppressClickUntil = performance.now() + 300;
+      if (surface.hasPointerCapture(event.pointerId)) surface.releasePointerCapture(event.pointerId);
+      setOpen(cancelled ? open : previous.axis === 'x' ? previous.offset < -width / 3 : open);
+    }
+    surface.addEventListener('pointerup', event => finish(event, false));
+    surface.addEventListener('pointercancel', event => finish(event, true));
+    surface.addEventListener('click', () => {
+      if (performance.now() >= suppressClickUntil) setOpen(!open);
+    });
+    surface.addEventListener('keydown', event => {
+      if (['Enter', ' ', 'ArrowLeft', 'ArrowRight', 'Escape'].includes(event.key)) {
+        event.preventDefault();
+        setOpen(event.key === 'ArrowLeft' || (['Enter', ' '].includes(event.key) && !open));
+      }
+    });
+    return swipe;
+  }
+
+  document.addEventListener('pointerdown', event => {
+    if (openedRecord && !openedRecord.item.contains(event.target)) openedRecord.setOpen(false);
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && openedRecord) {
+      const swipe = openedRecord; swipe.setOpen(false); swipe.surface.focus({ preventScroll: true });
+    }
+  });
 
   function conflict(message) {
     const error = new Error(message); error.name = 'RecordConflict'; throw error;
@@ -294,7 +372,7 @@ function initializeBodyMetrics() {
   function closeEntry() {
     $('entry-dialog').close();
     const row = [...document.querySelectorAll('[data-record-id]')].find(item => item.dataset.recordId === editingRecord?.id);
-    const button = editingRecord ? row?.querySelector('button') : [...document.querySelectorAll('[data-metric]')].find(button => button.dataset.metric === activeMetric?.id);
+    const button = editingRecord ? row?.querySelector('.record-surface') : [...document.querySelectorAll('[data-metric]')].find(button => button.dataset.metric === activeMetric?.id);
     button?.focus({ preventScroll: true });
   }
 
