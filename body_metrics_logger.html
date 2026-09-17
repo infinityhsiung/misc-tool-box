@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f7f3">
+  <meta name="description" content="快速记录围度与握力，数据保存在当前浏览器，支持 CSV 导入与导出。">
+  <title>身体记录 · Everyday Toolkit</title>
+  <link rel="stylesheet" href="toolkit.css">
+  <link rel="stylesheet" href="body-metrics.css">
+  <script src="body-metrics.js" defer></script>
+</head>
+<body>
+  <main class="shell body-page">
+    <header>
+      <div class="topbar"><nav class="page-nav"><a href="index.html" lang="en">← Home</a></nav><h1>身体记录</h1><span class="local-badge">仅本机</span></div>
+      <p class="intro">选一个指标，记下这次测量。</p>
+    </header>
+    <noscript><p>请启用 JavaScript 以记录和保存数据。</p></noscript>
+    <p id="storage-error" class="notice error" role="alert" hidden></p>
+    <section aria-label="选择测量指标"><div class="metric-grid" id="metric-grid"></div></section>
+    <section class="recent-section" aria-labelledby="recent-title">
+      <div class="section-label"><h2 id="recent-title">最近记录</h2><span id="record-count">0 条</span></div>
+      <p class="empty" id="empty-state">还没有记录。点上方的指标开始。</p>
+      <div id="recent-list" class="recent-list"></div>
+      <p id="recent-hint" class="muted" hidden>显示最近 20 条 · 导出包含全部记录</p>
+    </section>
+    <section class="data-panel panel" aria-label="数据备份">
+      <div class="data-actions"><button type="button" id="export-csv" class="soft-button">导出 CSV</button><button type="button" id="import-csv" class="soft-button">导入 CSV</button></div>
+      <input type="file" id="csv-file" accept=".csv,text/csv" hidden>
+      <p class="muted">数据仅保存在当前浏览器，不会跨设备同步。请定期导出备份；清除网站数据会删除记录。</p>
+      <p class="data-feedback" id="data-feedback" role="status"></p>
+    </section>
+    <footer>Body Metrics · Everyday Toolkit</footer>
+  </main>
+
+  <dialog id="entry-dialog" class="entry-dialog" aria-labelledby="entry-title">
+    <form id="entry-form" novalidate>
+      <div class="entry-header"><div><h2 id="entry-title">胸围</h2><p id="entry-hint" class="muted"></p></div><button type="button" id="close-entry" class="close-button" aria-label="取消录入">×</button></div>
+      <div class="entry-scroll">
+        <div id="side-controls" class="side-controls" role="group" aria-label="测量侧别" hidden><button type="button" data-side="both" aria-pressed="true">双侧</button><button type="button" data-side="L" aria-pressed="false">仅左</button><button type="button" data-side="R" aria-pressed="false">仅右</button></div>
+        <div class="value-grid">
+          <div id="first-field" class="value-field"><label for="value-first"><span id="first-label">数值</span><span class="value-unit"></span></label><input id="value-first" type="text" inputmode="decimal" enterkeyhint="done" placeholder="0.0" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="entry-error"><span class="previous-value" id="first-previous"></span></div>
+          <div id="second-field" class="value-field" hidden><label for="value-second">右侧<span class="value-unit"></span></label><input id="value-second" type="text" inputmode="decimal" enterkeyhint="done" placeholder="0.0" autocomplete="off" aria-describedby="entry-error"><span class="previous-value" id="second-previous"></span></div>
+        </div>
+        <details id="entry-details"><summary>测量条件 / 设备 / 备注</summary><div class="details-fields"><label>测量条件<input id="condition" type="text" maxlength="100" placeholder="如 relaxed / max"></label><label>设备<input id="device" type="text" maxlength="100" placeholder="可选"></label><label>备注<textarea id="note" rows="2" maxlength="2000" placeholder="可选"></textarea></label></div></details>
+      </div>
+      <p id="entry-error" class="entry-error" role="alert"></p>
+      <button type="submit" id="save-entry" class="primary-button">保存</button>
+    </form>
+  </dialog>
+
+  <dialog id="custom-dialog" class="entry-dialog" aria-labelledby="custom-title">
+    <form id="custom-form" novalidate>
+      <div class="entry-header"><h2 id="custom-title">自定义指标</h2><button type="button" id="close-custom" class="close-button" aria-label="取消自定义指标">×</button></div>
+      <div class="entry-scroll details-fields"><label>名称<input id="custom-name" maxlength="40" placeholder="例如：肩围" autocomplete="off"></label><label>指标标识<input id="custom-metric" maxlength="80" placeholder="例如：shoulder_circumference" autocapitalize="off" spellcheck="false" autocomplete="off"></label><p class="muted">CSV 中使用这个标识，建议用英文字母和下划线。</p><label>单位<input id="custom-unit" maxlength="20" placeholder="例如：cm" autocomplete="off"></label><label class="checkbox-label"><input type="checkbox" id="custom-paired">需要记录左右两侧</label></div>
+      <p id="custom-error" class="entry-error" role="alert"></p><button type="submit" class="primary-button">创建并录入</button>
+    </form>
+  </dialog>
+  <div id="toast" class="toast" role="status" hidden><span id="toast-text"></span><button type="button" id="undo-save">撤销</button></div>
+</body>
+</html>

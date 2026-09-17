@@ -1,0 +1,27 @@
+# 身体记录
+
+从工具箱首页进入 `body_metrics_logger.html`。页面复用 `toolkit.css` 的颜色、卡片、字体和 480px 布局；专属样式及逻辑放在 `body-metrics.css` / `body-metrics.js`。根目录与 `dist/` 中的发布文件保持同步。
+
+- 点指标直接聚焦数字输入。双侧默认先左后右，一次保存两条同时间戳记录；也可切换仅左或仅右。
+- 测量条件、设备、备注在输入页展开填写；保存后的提示提供 10 秒撤销入口。
+- 自定义指标保留在首页，导入的未知指标也会生成录入按钮。
+- 最近列表显示 20 条，CSV 导出包含全部记录。CSV schema 保持 `timestamp,metric,value,unit,side,condition,device,note`。导入支持 BOM、CRLF、多行引号字段及列顺序调整，按八字段内容去重（时间归一化后比较），先完整校验再合并，错误文件不部分导入。
+- 记录采用 ISO 8601 UTC 时间，界面显示本地时间；左右侧为 L / R，无侧别为空。
+- 存储键为 `everyday_toolkit_body_metrics_v1`，包括 records 和 custom。仅当前浏览器和来源可见，不上传、不跨设备同步。原 ChatGPT 附件未提供，无法确认旧版 localStorage 键，旧版记录请通过 CSV 转入。
+- 访问地址、浏览器或独立文件改变时，本地存储可能不同；先导出再迁移。iPhone 上建议通过已托管的网站在 Safari 使用。单文件可在支持执行本地 HTML 的浏览器中打开，文件预览器不等同于浏览器。
+
+## 验证
+
+```sh
+node tests/body-metrics.test.cjs
+node tests/nianhao.test.cjs
+node tests/worlds.test.cjs
+```
+
+浏览器测试需要 Playwright 和 Chromium。启动静态预览服务后运行：
+
+```sh
+BODY_METRICS_URL=http://127.0.0.1:8765 node tests/body-metrics.browser.cjs
+```
+
+如 Chromium 安装位置不同，可用 `CHROME_PATH` 指定可执行文件。浏览器测试使用隔离上下文，不会写入用户已有记录。已检查 320 / 375 / 390 / 430px 手机宽度、桌面宽度及 360px 可视高度模拟键盘空间。实际 iPhone Safari 的键盘和下载交互仍需真机确认。
