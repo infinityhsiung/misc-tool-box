@@ -1,6 +1,4 @@
-.body-page h1 { flex: 1; text-align: center; font-size: 23px; }
 .body-page h2, .entry-dialog h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.025em; }
-.body-page .intro { margin: 6px 0 14px; }
 .local-badge { color: var(--muted); font-size: 11px; min-width: 49px; text-align: right; }
 .metric-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .metric-button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 78px; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: #fff; color: var(--ink); text-align: left; }

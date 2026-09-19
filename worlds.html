@@ -8,17 +8,17 @@
   <meta name="description" content="上海地圖的表世界與李世界。">
   <title>表世界 / 李世界 · Everyday Toolkit</title>
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="toolkit.css">
-  <link rel="stylesheet" href="worlds.css">
+  <link rel="stylesheet" href="toolkit.css?layout=compact-header">
+  <link rel="stylesheet" href="worlds.css?layout=compact-header">
   <script src="vendor/leaflet/leaflet.js" defer></script>
   <script src="worlds.js" defer></script>
 </head>
 <body>
   <main class="shell map-page" id="world-page" data-world="surface">
-    <header class="topbar">
-      <nav class="page-nav"><a href="index.html" lang="en">← Home</a></nav>
-      <h1 id="world-name" aria-live="polite">表世界</h1>
-      <button class="world-toggle" id="world-toggle" type="button" aria-controls="shanghai-map" disabled>切換到李世界</button>
+    <header class="site-header">
+      <div class="topbar"><nav class="page-nav" aria-label="導覽"><a href="index.html" lang="en" aria-label="Home" title="Home"><span aria-hidden="true">←</span></a></nav><h1 id="world-name" aria-live="polite">表世界</h1>
+      <button class="world-toggle" id="world-toggle" type="button" aria-controls="shanghai-map" disabled>切換到李世界</button></div>
+      <p class="intro">上海地圖</p>
     </header>
     <div class="map-frame">
       <div id="shanghai-map" aria-label="上海地圖 · 表世界"></div>
@@ -28,6 +28,7 @@
       </div>
     </div>
     <noscript><p>請啟用 JavaScript 以查看地圖。</p></noscript>
+    <footer class="site-footer" lang="en"><a href="index.html">Everyday Toolkit</a><span>v2.0.1</span></footer>
   </main>
 </body>
 </html>

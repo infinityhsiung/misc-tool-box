@@ -7,7 +7,8 @@ const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const html = read('worlds.html');
 for (const [, resource] of html.matchAll(/(?:src|href)="([^"#:]+)"/g)) {
-  assert(fs.existsSync(path.join(root, resource)), 'Missing local resource: ' + resource);
+  const resourcePath = decodeURIComponent(new URL(resource, 'https://toolkit.invalid/').pathname);
+  assert(fs.existsSync(path.join(root, resourcePath)), 'Missing local resource: ' + resource);
 }
 
 function setup(withLibrary = true) {

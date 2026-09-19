@@ -6,14 +6,15 @@
   <meta name="theme-color" content="#f6f7f3">
   <meta name="description" content="公元年份與中國年號雙向換算。">
   <title>年號換算 · Everyday Toolkit</title>
-  <link rel="stylesheet" href="toolkit.css">
+  <link rel="stylesheet" href="toolkit.css?layout=compact-header">
   <script src="nianhao-data.js" defer></script>
   <script src="nianhao.js" defer></script>
 </head>
 <body>
   <main class="shell era-page">
-    <header>
-      <div class="topbar"><nav class="page-nav"><a href="index.html" lang="en">← Home</a></nav><h1>年號換算</h1><button class="clear" id="reset" type="button">重置</button></div>
+    <header class="site-header">
+      <div class="topbar"><nav class="page-nav" aria-label="導覽"><a href="index.html" lang="en" aria-label="Home" title="Home"><span aria-hidden="true">←</span></a></nav><h1>年號換算</h1><button class="clear" id="reset" type="button">重置</button></div>
+      <p class="intro">前140年—1911年 · 僅換算年份</p>
     </header>
     <noscript><p>請啟用 JavaScript 以使用換算工具。</p></noscript>
     <div class="era-panels">
@@ -49,7 +50,7 @@
         <p class="no-era-note" id="no-era-note" hidden></p>
       </section>
     </div>
-    <footer>前140年—1911年 · 僅換算年份</footer>
+    <footer class="site-footer" lang="en"><a href="index.html">Everyday Toolkit</a><span>v2.0.1</span></footer>
   </main>
 </body>
 </html>

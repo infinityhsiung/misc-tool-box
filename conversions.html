@@ -6,14 +6,13 @@
   <meta name="theme-color" content="#f6f7f3">
   <meta name="description" content="Six compact, two-way conversions. Edit either side to calculate on your device.">
   <title>Quick Conversions · Everyday Toolkit</title>
-  <link rel="stylesheet" href="toolkit.css">
+  <link rel="stylesheet" href="toolkit.css?layout=compact-header">
 </head>
 <body>
   <main class="shell">
-    <header>
-      <nav class="page-nav"><a href="index.html">← Home</a></nav>
-      <div class="topbar"><h1>Quick conversions</h1><button type="button" class="clear" id="clear">Clear all</button></div>
-      <p class="intro">Edit either side. The other updates instantly.</p>
+    <header class="site-header">
+      <div class="topbar"><nav class="page-nav" aria-label="Navigation"><a href="index.html" aria-label="Home" title="Home"><span aria-hidden="true">←</span></a></nav><h1>Quick conversions</h1><button type="button" class="clear" id="clear">Clear all</button></div>
+      <p class="intro">Edit either side. Calculated on your device.</p>
     </header>
     <noscript><p>Enable JavaScript to use the converter.</p></noscript>
     <div class="pairs">
@@ -66,7 +65,7 @@
         <p class="status" id="grinder-status" role="status"></p>
       </section>
     </div>
-    <footer>On-device calculations</footer>
+    <footer class="site-footer" lang="en"><a href="index.html">Everyday Toolkit</a><span>v2.0.1</span></footer>
   </main>
   <script>
     'use strict';

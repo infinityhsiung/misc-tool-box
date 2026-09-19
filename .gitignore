@@ -1,2 +1,7 @@
 work/
 .DS_Store
+TODO.md
+
+# Local preview output and hosting metadata
+dist/
+.openai/
