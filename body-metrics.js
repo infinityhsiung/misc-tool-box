@@ -5,7 +5,8 @@ const STORAGE_KEY = 'everyday_toolkit_body_metrics_v1';
 const BUILTIN_METRICS = [
   { id: 'grip_strength', name: '握力', unit: 'kg', paired: true, condition: 'max', tone: 'green', mark: '握' },
   { id: 'chest_circumference', name: '胸围', unit: 'cm', condition: 'relaxed', tone: 'orange', mark: '胸' },
-  { id: 'hip_circumference', name: '臀围', unit: 'cm', tone: 'blue', mark: '臀' },
+  { id: 'iliac_circumference', name: '髂围', unit: 'cm', tone: 'blue', mark: '髂' },
+  { id: 'abdomen1', name: 'abdomen1', unit: 'cm', tone: 'teal', mark: '腹' },
   { id: 'neck_circumference', name: '颈围', unit: 'cm', tone: 'pink', mark: '颈' },
   { id: 'upper_arm_circumference', name: '上臂围', unit: 'cm', paired: true, condition: 'relaxed', tone: 'purple', mark: '臂' },
   { id: 'forearm_circumference', name: '前臂围', unit: 'cm', paired: true, tone: 'teal', mark: '前' },

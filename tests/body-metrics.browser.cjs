@@ -18,7 +18,19 @@ const key = 'everyday_toolkit_body_metrics_v1';
     const upload = text => page.locator('#csv-file').setInputFiles({ name: 'measurements.csv', mimeType: 'text/csv', buffer: Buffer.from(text) });
     await page.goto(base + '/index.html');
     await page.getByRole('link', { name: /身体记录/ }).click();
-    assert.equal(await page.locator('.metric-button').count(), 9);
+    assert.equal(await page.locator('.metric-button').count(), 10);
+    assert.equal(await page.locator('[data-metric="hip_circumference"]').count(), 0);
+    for (const [metric, value] of [['iliac_circumference', 93.2], ['abdomen1', 84.1]]) {
+      await tapMetric(metric);
+      assert(await focused('value-first'));
+      assert(await page.locator('#side-controls').isHidden());
+      await page.locator('#value-first').fill(String(value));
+      await page.locator('#save-entry').click();
+      const [saved] = await records();
+      assert.deepEqual([saved.metric, saved.value, saved.unit, saved.side], [metric, value, 'cm', '']);
+      await page.locator('#undo-save').click();
+      assert.equal((await records()).length, 0);
+    }
     await tapMetric('chest_circumference');
     assert(await focused('value-first'));
     assert.equal(await page.locator('#value-first').getAttribute('inputmode'), 'decimal');
