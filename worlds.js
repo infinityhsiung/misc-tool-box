@@ -5,6 +5,7 @@ const worldPlaces = [
   { surface: '御橋', li: '君士坦丁堡', lat: 31.1558316, lng: 121.5609656 },
   { surface: '洋涇', li: '吐谷渾', lat: 31.2435273, lng: 121.5468943 },
   { surface: '上海海事法院', li: '羊關', lat: 31.2253329, lng: 121.5450202 },
+  { surface: '陸家嘴', li: '涼州', lat: 31.24025, lng: 121.49613 },
   {
     surface: '世紀大道', li: '河西走廊', direction: 'left',
     // Simplified road trace, from Lujiazui toward Century Park.
@@ -44,6 +45,12 @@ function initWorldMap() {
     retry.hidden = !canRetry;
   };
 
+  // Local files cannot send the HTTP Referer required by OSM's tile service.
+  if (window.location.protocol === 'file:') {
+    showStatus('請透過本機網頁預覽或網站網址開啟地圖；直接開啟檔案無法載入底圖。');
+    return;
+  }
+
   if (!window.L) {
     showStatus('地圖未能加載，請刷新重試。', true);
     retry.addEventListener('click', () => window.location.reload());
@@ -55,6 +62,7 @@ function initWorldMap() {
   map.attributionControl.setPrefix(false);
   const baseMap = L.tileLayer(worldTileUrl, {
     maxZoom: 19,
+    referrerPolicy: 'strict-origin-when-cross-origin',
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
   });
   let tileErrors = 0;

@@ -11,7 +11,7 @@ for (const [, resource] of html.matchAll(/(?:src|href)="([^"#:]+)"/g)) {
   assert(fs.existsSync(path.join(root, resourcePath)), 'Missing local resource: ' + resource);
 }
 
-function setup(withLibrary = true) {
+function setup(withLibrary = true, protocol = 'https:') {
   const element = () => ({
     dataset: {}, events: {}, attributes: {}, hidden: false, disabled: true,
     addEventListener(name, callback) { this.events[name] = callback; },
@@ -42,7 +42,7 @@ function setup(withLibrary = true) {
     layerGroup: markers => (overlay = { markers, addTo() { layers.add(this); } })
   };
   const context = vm.createContext({
-    window: { L: withLibrary ? L : undefined, location: { reload() { reloads += 1; } } }, L,
+    window: { L: withLibrary ? L : undefined, location: { protocol, reload() { reloads += 1; } } }, L,
     document: { getElementById: id => elements[id], createElement: element },
     setTimeout() { return 1; }, clearTimeout() {}
   });
@@ -55,7 +55,7 @@ assert.equal(map.layers.size, 1);
 assert(map.layers.has(tiles));
 assert.equal(elements['world-toggle'].disabled, false);
 assert.deepEqual(Array.from(overlay.markers, marker => marker.label.textContent), [
-  '君士坦丁堡', '吐谷渾', '羊關', '河西走廊', '河套', '大散關', '蘭州',
+  '君士坦丁堡', '吐谷渾', '羊關', '涼州', '河西走廊', '河套', '大散關', '蘭州',
   '長安', '華州·桶關', '同州', '陝州', '虢州'
 ]);
 assert.equal(overlay.markers[2].label.attributes['aria-label'], '上海海事法院：羊關');
@@ -95,4 +95,10 @@ assert.equal(missing.elements['world-toggle'].disabled, true);
 assert.equal(missing.elements['map-retry'].hidden, false);
 missing.elements['map-retry'].events.click();
 assert.equal(missing.getReloads(), 1);
+const localFile = setup(true, 'file:');
+assert.equal(localFile.map.layers.size, 0);
+assert.equal(localFile.overlay, undefined);
+assert.equal(localFile.elements['world-toggle'].disabled, true);
+assert.equal(localFile.elements['map-retry'].hidden, true);
+assert.match(localFile.elements['map-status'].textContent, /本機網頁預覽/);
 console.log('Map resources, labels, world toggling, view preservation, and loading recovery passed.');

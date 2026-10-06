@@ -2,6 +2,8 @@
 
 Both worlds share the same OpenStreetMap base layer. Only the Li-world labels are toggled; panning and zoom are preserved. Tiles load online from the standard OSM service with visible attribution and normal browser caching. No tile prefetch, proxy, offline download, geolocation, or geocoding runs in the app.
 
+Open the map over HTTP or HTTPS, not `file://`: the OSM tile service requires a valid browser Referer. For local preview, run `python3 -m http.server 8000 --bind 127.0.0.1` from the project directory and visit `http://127.0.0.1:8000/worlds.html`. Direct file opening displays guidance without requesting tiles. The tile layer explicitly uses `strict-origin-when-cross-origin`; browser caching remains enabled. See the [OSM tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
+
 WGS84 anchors checked on 2026-09-09:
 
 | Place | Li-world label | Latitude | Longitude | Source |
@@ -9,6 +11,7 @@ WGS84 anchors checked on 2026-09-09:
 | Yuqiao | 君士坦丁堡 | 31.1558316 | 121.5609656 | [Locality node](https://www.openstreetmap.org/node/11107321266) |
 | Yangjing | 吐谷浑 | 31.2435273 | 121.5468943 | [Quarter node](https://www.openstreetmap.org/node/10961041533) |
 | Shanghai Maritime Court | 羊关 | 31.2253329 | 121.5450202 | [Building center](https://www.openstreetmap.org/way/1267906905) |
+| Lujiazui | 凉州 | 31.24025 | 121.49613 | [Quarter node](https://www.openstreetmap.org/node/11127460403), coordinates checked via [Mapcarta](https://mapcarta.com/N11127460403) on 2026-10-06 |
 | Century Avenue | 河西走廊 | — | — | Simplified road trace; see below |
 | Shanghai Expo Park | 河套 | 31.187638 | 121.485121 | [Park coordinates](https://zh.wikipedia.org/wiki/上海世博公园) |
 | Zijing Square | 大散关 | 31.277065 | 121.51242 | [Retail area](https://www.openstreetmap.org/way/1047780215) |
