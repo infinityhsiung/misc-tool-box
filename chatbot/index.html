@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src https://api.openai.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'self'; style-src 'unsafe-inline'; connect-src https://api.openai.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Quill · 对话</title>
 <style>
@@ -41,6 +41,26 @@ body.locked #gate{display:flex;overflow:auto;width:100%;padding:20px;background:
 #err{color:#a04927;font-size:14px;margin:16px 0}
 #login button[type=button]{margin-top:12px}#menu,#shade{display:none}
 @media(max-width:740px){aside{display:none;position:fixed;inset:0 auto 0 0;z-index:3}body.open aside{display:flex}body.open #shade{display:block;position:fixed;inset:0;z-index:2}#menu{display:block}header{padding:10px 6px;gap:0}header button,header select{padding:8px}#stats{font-size:11px}#intro button{font-size:13px;padding:6px 10px}}
+
+.photos{display:flex;gap:10px;overflow-x:auto;align-items:center}
+.photos:not(:empty){padding:6px 0 10px}
+.tile{position:relative;flex:none}
+.thumb{display:block;padding:0;overflow:hidden}
+.thumb img{display:block;object-fit:cover;width:84px;height:76px}
+.user .thumb img{width:124px;height:110px}
+.remove,#closeZoom{position:absolute;right:3px;top:3px;background:#1c2726df;color:white;border-radius:50%;width:26px;height:26px;font-size:20px;padding:0;line-height:1}
+#zoom{padding:0;border:none;background:transparent;max-width:96vw;max-height:92dvh}
+#zoom::backdrop{background:#101512dd}#large{display:block;max-width:95vw;max-height:90dvh}
+#closeZoom{width:36px;height:36px}
+#attach{display:flex;align-items:center;gap:6px;color:var(--green)}
+.controls select{background:#f4f5f1;padding:8px}
+#box.drag{border:2px dashed var(--green)}
+#send{flex:none}
+@media(max-width:540px){#attach span{display:none}#attach{padding:8px 4px}.controls{gap:4px}.controls select{font-size:13px;padding:8px 3px}#box{padding:10px}#send{width:34px;height:34px}}
+#tools{margin:6px 0 9px;gap:14px;flex-wrap:wrap;font-size:13px}#tools label{display:flex;align-items:center;gap:5px;cursor:pointer}#tools input{margin:0;accent-color:var(--green);width:15px;height:15px}#tools small{margin-left:auto}
+.cite{color:var(--green);font-size:14px;background:#e5f1eb;text-decoration:underline;padding:1px 5px;border-radius:5px}#stats{text-align:center}
+@media(max-width:380px){#tools{gap:8px}#tools small{font-size:11px}}
+.installed main,.installed aside,.installed #gate,.installed #scroll,.installed nav,.installed .photos,.installed pre{touch-action:pan-x pan-y}
 </style></head>
 <body class="locked">
 <div id="shade"></div>
@@ -57,21 +77,23 @@ body.locked #gate{display:flex;overflow:auto;width:100%;padding:20px;background:
 <button>测试连接 · ping</button><button>帮我审查一段代码</button><button>检查论证中的假设</button>
 </div><div class="wrap" id="log"></div></div>
 <div class="wrap"><div id="warning" role="alert"></div><div id="notice" role="status"></div>
-<div id="box"><textarea id="msg" rows="2" aria-label="消息" placeholder="输入消息…"></textarea>
-<div class="row"><button id="status">● OpenAI</button>
+<div id="tools" class="row"><label><input type="checkbox" id="web" checked>联网搜索</label><label><input type="checkbox" id="python">Python</label><small>按需调用 · 另计费</small></div><div id="box"><div id="previews" class="photos"></div><textarea id="msg" rows="2" aria-label="消息" placeholder="输入消息…"></textarea>
+<div class="row controls"><input hidden id="photos" type="file" multiple accept="image/png,image/jpeg,image/webp">
+<button id="attach" title="添加图片或粘贴截图" aria-label="添加图片"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="3" width="20" height="18" rx="3"/><circle cx="8" cy="9" r="1.6"/><path d="M3 18l6-5 4 3 4-5 5 6"/></svg><span>图片</span></button>
+<select id="effort" aria-label="Reasoning Effort 推理强度" title="Reasoning Effort · 推理强度"><option value="">推理 · 默认</option><option value="none" id="none" hidden disabled>none</option><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select>
 <select id="limit" aria-label="发送历史范围"><option value="0">全部上下文</option><option value="10">最近 10 轮</option><option value="3">最近 3 轮</option><option value="-1">仅本条</option></select>
 <button id="send" class="primary push" aria-label="发送">↑</button></div></div>
-<footer><span id="stats">Enter 发送 · Shift + Enter 换行</span></footer></div></main>
+<footer><span id="stats">Enter 发送 · Shift + Enter 换行</span></footer></div></main><dialog id="zoom" aria-label="图片预览"><button id="closeZoom" aria-label="关闭预览">×</button><img id="large" alt="图片预览"></dialog>
 <section id="gate" aria-labelledby="title">
 <form id="login" autocomplete="off">
 <div class="brand"><svg width="30" height="32" viewBox="0 0 32 32" fill="currentColor"><path d="M2 30Q12 0 31 2Q30 13 24 17L16 18L21 20Q17 25 8 25L25 7Q12 16 4 31Z"/></svg>Quill</div>
 <h2 id="title">输入 OpenAI API Key</h2>
-<p>密钥只发送给 api.openai.com。发送消息会产生 API 费用。</p>
+<p>密钥只发送给 api.openai.com。联网搜索默认开启，可能向搜索服务发送查询。模型和工具调用按 API 计费。</p>
 <input id="secret" aria-label="OpenAI API Key" type="password" placeholder="sk-…" autocomplete="off" autocapitalize="none" spellcheck="false" required autofocus>
 <label class="row"><input type="checkbox" id="remember">在此标签页记住密钥</label>
 <small id="hint">刷新后需要重新输入。请仅在可信设备上使用。</small>
 <div id="err" role="alert"></div>
-<button class="primary" id="connect" type="submit">开始对话 →</button>
+<button class="primary" id="connect" disabled type="submit">开始对话 →</button>
 <div class="row"><button type="button" id="disconnect" hidden>清除密钥</button><button type="button" id="cancel" class="push" hidden>返回对话</button></div>
 </form></section>
-<script src="app.js?v=key-first-1"></script></body></html>
+<script src="app.js?v=vision-1"></script></body></html>
