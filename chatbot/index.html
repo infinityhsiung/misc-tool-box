@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src https://api.openai.com https://*.workers.dev; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src https://api.openai.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Quill · 对话</title>
 <style>
@@ -28,12 +28,21 @@ article button{font-size:12px;padding:4px 8px;color:#666}summary{cursor:pointer}
 #box:focus-within{border-color:#719186}textarea{width:100%;resize:none;outline:none;font-size:16px;max-height:30dvh;padding:4px 6px}
 footer{padding:9px 4px max(14px,env(safe-area-inset-bottom));justify-content:center}
 #send{border-radius:50%;width:40px;height:40px;padding:0;font-size:22px}
-#notice,#warning{color:#a04927;font-size:13px}dialog{border:0;border-radius:22px;padding:26px;width:min(440px,94%);color:inherit}dialog::backdrop,#shade{background:#20282155}
-h2{margin:0 0 12px}dialog input,dialog select{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;margin:6px 0 14px;font-size:16px}
-dialog p{font-size:14px}a{color:var(--green)}#menu,#shade{display:none}
+#notice,#warning{color:#a04927;font-size:13px}#shade{background:#20282155}
+#gate,.locked main,.locked aside,.locked #shade{display:none}
+body.locked #gate{display:flex;overflow:auto;width:100%;padding:20px;background:radial-gradient(ellipse at top,#edf4ec,transparent 65%)}
+#login{margin:auto;width:min(420px,100%);padding:clamp(20px,5vw,34px);background:white;border:1px solid var(--line);border-radius:24px;box-shadow:0 14px 48px #203d3110}
+#login .brand{padding:0 0 22px}h2{margin:0;font-size:22px}
+#login p{font-size:14px;color:#60685e;margin:8px 0 20px}
+#secret,#connect{width:100%;border-radius:12px;padding:13px;font-size:16px}
+#secret{border:1px solid #c9d1c7;outline-color:var(--green);margin-bottom:14px}
+#remember{accent-color:var(--green);width:16px;height:16px;margin:0 3px 0 0}
+#login label{font-size:14px}#hint{display:block;margin-top:5px}
+#err{color:#a04927;font-size:14px;margin:16px 0}
+#login button[type=button]{margin-top:12px}#menu,#shade{display:none}
 @media(max-width:740px){aside{display:none;position:fixed;inset:0 auto 0 0;z-index:3}body.open aside{display:flex}body.open #shade{display:block;position:fixed;inset:0;z-index:2}#menu{display:block}header{padding:10px 6px;gap:0}header button,header select{padding:8px}#stats{font-size:11px}#intro button{font-size:13px;padding:6px 10px}}
 </style></head>
-<body>
+<body class="locked">
 <div id="shade"></div>
 <aside><div class="brand"><svg width="30" height="32" viewBox="0 0 32 32" fill="currentColor"><path d="M2 30Q12 0 31 2Q30 13 24 17L16 18L21 20Q17 25 8 25L25 7Q12 16 4 31Z"/></svg>Quill</div>
 <button class="primary" id="new">＋　新对话</button><small>本机历史</small><nav id="list"></nav>
@@ -41,7 +50,7 @@ dialog p{font-size:14px}a{color:var(--green)}#menu,#shade{display:none}
 <small>仅保存在此浏览器，清除网站数据前请导出备份。</small></aside>
 <main><header><button id="menu" aria-label="历史记录">☰</button>
 <select id="model" aria-label="模型"><option>gpt-6.2-sol</option><option>gpt-6.1-terra</option><option>gpt-6.3-astra</option></select>
-<button id="add" class="push" title="新对话">＋</button><button id="del">删除</button><button id="settings" class="outline">连接设置</button></header>
+<button id="add" class="push" title="新对话">＋</button><button id="del">删除</button><button id="settings" class="outline">更换密钥</button></header>
 <div id="scroll"><div class="wrap" id="intro">
 <svg width="110" height="82" viewBox="0 0 110 82" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"><circle cx="73" cy="22" r="15" fill="#efaf68" stroke="none"/><path d="M4 58Q26 28 47 47T106 40M8 68Q29 42 50 58T101 53M19 74Q33 60 49 69T86 69"/></svg>
 <h1>今天想聊点什么？</h1>
@@ -49,16 +58,20 @@ dialog p{font-size:14px}a{color:var(--green)}#menu,#shade{display:none}
 </div><div class="wrap" id="log"></div></div>
 <div class="wrap"><div id="warning" role="alert"></div><div id="notice" role="status"></div>
 <div id="box"><textarea id="msg" rows="2" aria-label="消息" placeholder="输入消息…"></textarea>
-<div class="row"><button id="status">○ 未连接</button>
+<div class="row"><button id="status">● OpenAI</button>
 <select id="limit" aria-label="发送历史范围"><option value="0">全部上下文</option><option value="10">最近 10 轮</option><option value="3">最近 3 轮</option><option value="-1">仅本条</option></select>
 <button id="send" class="primary push" aria-label="发送">↑</button></div></div>
 <footer><span id="stats">Enter 发送 · Shift + Enter 换行</span></footer></div></main>
-<dialog id="config"><h2>连接设置</h2>
-<select id="mode" aria-label="连接方式"><option value="proxy">私有 Cloudflare Worker</option><option value="direct">OpenAI 临时直连</option></select>
-<div id="proxy"><label>Worker 地址<input id="endpoint" type="url" placeholder="https://….workers.dev"></label>
-<p>仅使用自己部署的 <a target="_blank" rel="noopener" href="https://github.com/infinityhsiung/misc-tool-box/tree/main/chatbot#quill">Worker</a>。在下方输入访问口令，API Key 留在服务端。</p></div>
-<p id="direct" hidden>仅供个人临时测试。浏览器和扩展可能读取密钥，建议使用私有 Worker。直连仅向 api.openai.com 发送请求。</p>
-<label><span id="label">访问口令</span><input id="secret" type="password" autocomplete="off"></label>
-<small>凭证只在当前页面内存中使用，刷新后失效。发送消息会产生 API 费用。</small>
-<p id="err" role="alert"></p><div class="row"><button id="disconnect">断开</button><button id="cancel" class="push">取消</button><button class="primary" id="connect">应用</button></div></dialog>
-<script src="app.js"></script></body></html>
+<section id="gate" aria-labelledby="title">
+<form id="login" autocomplete="off">
+<div class="brand"><svg width="30" height="32" viewBox="0 0 32 32" fill="currentColor"><path d="M2 30Q12 0 31 2Q30 13 24 17L16 18L21 20Q17 25 8 25L25 7Q12 16 4 31Z"/></svg>Quill</div>
+<h2 id="title">输入 OpenAI API Key</h2>
+<p>密钥只发送给 api.openai.com。发送消息会产生 API 费用。</p>
+<input id="secret" aria-label="OpenAI API Key" type="password" placeholder="sk-…" autocomplete="off" autocapitalize="none" spellcheck="false" required autofocus>
+<label class="row"><input type="checkbox" id="remember">在此标签页记住密钥</label>
+<small id="hint">刷新后需要重新输入。请仅在可信设备上使用。</small>
+<div id="err" role="alert"></div>
+<button class="primary" id="connect" type="submit">开始对话 →</button>
+<div class="row"><button type="button" id="disconnect" hidden>清除密钥</button><button type="button" id="cancel" class="push" hidden>返回对话</button></div>
+</form></section>
+<script src="app.js?v=key-first-1"></script></body></html>

@@ -6,7 +6,7 @@ function validate(data){
  if(!Array.isArray(data)||!data.every(c=>Array.isArray(c?.turns)&&c.turns.every(t=>typeof t?.q==='string'&&typeof t.a==='string'&&typeof t.model==='string')))throw Error('记录格式无效');
  return data;
 }
-try{snapshot=localStorage.getItem(db);chats=validate(JSON.parse(snapshot||'[]'));$('endpoint').value=localStorage.getItem('quill.worker')||''}
+try{snapshot=localStorage.getItem(db);chats=validate(JSON.parse(snapshot||'[]'))}
 catch{snapshot=undefined;$('warning').textContent='无法读取本地数据，请先导出新记录。'}
 function save(){
  try{
@@ -95,20 +95,46 @@ $('file').onchange=async()=>{
  }catch{alert('无法导入，请选择 Quill 导出的 JSON 文件。')}
  $('file').value='';
 };
-$('mode').onchange=()=>{
- const direct=$('mode').value==='direct';
- $('proxy').hidden=direct;$('direct').hidden=!direct;$('secret').value='';$('label').textContent=direct?'OpenAI API Key':'Worker 访问口令';
-};
-$('settings').onclick=$('status').onclick=()=>{$('err').textContent='';$('config').showModal()};
-$('config').onclose=()=>{$('secret').value=''};
-$('cancel').onclick=()=>$('config').close();
-$('disconnect').onclick=()=>{auth=null;$('status').textContent='○ 未连接';$('config').close()};
-$('connect').onclick=()=>{
- const direct=$('mode').value==='direct',key=$('secret').value.trim(),url=direct?api:$('endpoint').value.trim().replace(/\/$/,'');
- if(!direct&&!/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/i.test(url))return $('err').textContent='请填写自己的 workers.dev 根地址。';
- if(!key||(!direct&&key.startsWith('sk-')))return $('err').textContent='请填写对应的凭证，切勿将 API Key 发给 Worker。';
- auth={url,key};if(!direct)try{localStorage.setItem('quill.worker',url)}catch{}
- $('status').textContent=direct?'● 临时直连':'● 私有代理';$('config').close();$('msg').focus();
+const slot='quill.tab.key';
+function rememberHint(){
+ $('hint').textContent=$('remember').checked?'刷新可继续。同一标签页内的同源脚本可读取密钥，使用后请清除。':'刷新后需要重新输入。请仅在可信设备上使用。';
+}
+$('remember').onchange=rememberHint;
+function lock(message=''){
+ document.body.classList.remove('open');
+ document.body.classList.add('locked');
+ $('secret').value='';
+ $('err').textContent=message;
+ $('cancel').hidden=$('disconnect').hidden=!auth;
+ $('title').textContent=auth?'更换 OpenAI API Key':'输入 OpenAI API Key';
+ $('connect').textContent=auth?'应用新密钥':'开始对话 →';
+ rememberHint();$('secret').focus();
+}
+function unlock(){
+ $('secret').value='';
+ document.body.classList.remove('locked');
+ bottom();$('msg').focus();
+}
+function clearKey(message=''){
+ auth=null;
+ try{sessionStorage.removeItem(slot)}catch{}
+ $('remember').checked=false;
+ lock(message);
+}
+$('settings').onclick=$('status').onclick=()=>lock();
+$('cancel').onclick=()=>{if(auth){$('remember').checked=auth.remember;unlock()}};
+$('disconnect').onclick=()=>clearKey();
+$('login').onsubmit=e=>{
+ e.preventDefault();
+ const key=$('secret').value.trim(),remember=$('remember').checked;
+ if(!/^sk-[!-~]+$/.test(key)){$('err').textContent='请输入以 sk- 开头的完整密钥。';$('secret').focus();return}
+ try{
+  if(remember)sessionStorage.setItem(slot,key);
+  else sessionStorage.removeItem(slot);
+ }catch{
+  if(remember){$('err').textContent='浏览器禁止会话存储，请取消勾选后继续。';return}
+ }
+ auth={key,remember};unlock();
 };
 function context(turns,n){
  const valid=turns.filter(t=>t.done);
@@ -145,9 +171,13 @@ async function send(){
  controller=new AbortController();$('notice').textContent='';draft('');save();render();
  const body=$('log').lastChild.querySelector('.body'),s=$('scroll');
  try{
-  const res=await fetch(auth.url,{method:'POST',redirect:'error',credentials:'omit',signal:controller.signal,
+  const res=await fetch(api,{method:'POST',redirect:'error',credentials:'omit',signal:controller.signal,
    headers:{'Content-Type':'application/json',Authorization:'Bearer '+auth.key},
    body:JSON.stringify({model:t.model,input,stream:true,store:false})});
+  if(res.status===401){
+   clearKey('密钥验证失败，请重新输入。原问题已保留。');
+   return;
+  }
   if(!res.ok){
    const code=(await res.json().catch(()=>null))?.error?.code;
    throw Error('HTTP '+res.status+' '+(code||({401:'请检查凭证',429:'请检查额度或稍后重试'}[res.status]||'请求失败')));
@@ -157,10 +187,17 @@ async function send(){
    const follow=s.scrollHeight-s.scrollTop-s.clientHeight<90;
    body.textContent=t.a;if(follow)bottom();
   })}finally{reader.cancel().catch(()=>{})}
- }catch(e){$('notice').textContent=controller.signal.aborted?'已停止生成':e instanceof TypeError?'连接失败，请检查网络、代理地址和跨域设置。':e.message}
+ }catch(e){$('notice').textContent=controller.signal.aborted?'已停止生成':e instanceof TypeError?'连接失败，请检查网络或浏览器设置。':e.message}
  finally{controller=null;save();render();if(!t.a&&!$('msg').value)draft(q)}
 }
 $('send').onclick=send;
 $('msg').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229&&!controller){e.preventDefault();send()}};
 [...$('intro').querySelectorAll('button')].forEach((b,i)=>b.onclick=()=>draft(i===0?'ping':i===1?'请审查以下代码，指出潜在错误并给出最小修改方案。\n':'请检查下述论证的隐含假设，并尝试构造反例。\n'));
 current=chats[0]||{turns:[]};render();
+
+try{
+ const key=sessionStorage.getItem(slot);
+ if(key&&/^sk-[!-~]+$/.test(key))auth={key,remember:true};
+}catch{}
+$('remember').checked=!!auth;
+if(auth)unlock();else lock();
