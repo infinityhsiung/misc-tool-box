@@ -290,7 +290,7 @@ function render(){
   const q=el('article',t.q);q.className='user body';
   if(t.images?.length){const pics=el('div');pics.className='photos';showImages(pics,t.images);q.append(pics)}
   const a=el('article'),body=el('div');body.className='body';
-  answerBody(body,t);a.append(el('small',t.model+' · '+(t.effort||'默认')+'  '));toolDetails(a,t);a.append(body);
+  answerBody(body,t);a.append(el('small',[t.model,t.effort||'默认',stamp(t.sentAt)].filter(Boolean).join(' · ')+'  '));toolDetails(a,t);a.append(body);
   if(!t.done)a.append(el('small',controller&&t===turns.at(-1)?'正在生成…':'未完成 · 不计入后续上下文'));
   const copy=el('button','复制');
   copy.onclick=async()=>{try{await navigator.clipboard.writeText(t.a);copy.textContent='已复制'}catch{copy.textContent='请手动复制'}};
@@ -368,7 +368,7 @@ function rememberHint(){
 }
 $('remember').onchange=rememberHint;
 function lock(message=''){
- resetEstimate();
+ resetEstimate();stopPriceClock();
  document.body.classList.remove('open');
  document.body.classList.add('locked');
  $('secret').value='';
@@ -460,6 +460,52 @@ function forecast(t,selected){
  if(!same&&t.python)missing.push('Python 工具定义');
  return {prefix,history,draft,missing,count:history+draft};
 }
+const HALF_HOUR=30*60*1000,TWELVE_HOURS=24*HALF_HOUR;
+const stampFormat=new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+function stamp(ms){
+ return Number.isSafeInteger(ms)&&ms>0&&ms<=8640000000000000?stampFormat.format(ms):'';
+}
+// A 30m read renews 30m coverage, never a fresh 12h lease.
+// Only carry a longer window for reported 12h writes on a matching prefix.
+function coverage(turns,prefix,now){
+ const last=turns.at(-1),at=last?.sentAt;
+ const empty={hit:0,next:0,long:0,short:0};
+ if(!prefix||!stamp(at)||at>now)return empty;
+ const d=last.usage.input_tokens_details||{},split=d.cache_write_tokens_details;
+ const valid=x=>Number.isSafeInteger(x)&&x>=0&&x<=prefix;
+ const reads=valid(d.cached_tokens)?d.cached_tokens:0;
+ const writes=d.cache_write_tokens??(split?((split.ttl_30m_tokens??0)+(split.ttl_12h_tokens??0)):null);
+ const covered=valid(writes)?Math.min(prefix,reads+writes):prefix;
+ const short=at+HALF_HOUR;
+ let hit=now<short?covered:0,next=hit?short:0,long=0;
+ // A read total alone does not identify its TTL. Keep only provable overlap.
+ let overlap=covered;
+ for(let i=turns.length-1;i>=0&&overlap>0;i--){
+  const t=turns[i],time=t.sentAt;
+  if(!stamp(time)||time>at||time+TWELVE_HOURS<=now||
+    t.historyStart!==last.historyStart||t.model!==last.model||t.effort!==last.effort||
+    t.web!==last.web||t.python!==last.python||t.calls?.length)break;
+  const detail=t.usage?.input_tokens_details;
+  const w=detail?.cache_write_tokens_details?.ttl_12h_tokens;
+  if(valid(w)&&w>0){
+   const amount=Math.min(overlap,w);
+   long=Math.max(long,amount);
+   if(amount>hit){hit=amount;next=time+TWELVE_HOURS}
+  }
+  if(!valid(detail?.cached_tokens))break;
+  overlap=Math.min(overlap,detail.cached_tokens);
+ }
+ return {hit,next,long,short};
+}
+let priceTimer,refreshPrice;
+function stopPriceClock(){
+ clearTimeout(priceTimer);refreshPrice=null;
+}
+function resumePriceClock(){
+ if(!document.hidden&&refreshPrice)refreshPrice();
+}
+document.addEventListener('visibilitychange',resumePriceClock);
+window.addEventListener('pageshow',resumePriceClock);
 function showForecast(verified=null){
  const t=pendingTurn(),selected=selection(current.turns,Number($('limit').value));
  const f=forecast(t,selected),n=verified??f.count;
@@ -470,24 +516,42 @@ function showForecast(verified=null){
  const label=verified!==null?'已核算':missing?'部分预估':'预估';
  const fmt=x=>x.toLocaleString('en-US');
  verifiedEstimate=verified!==null;
- displayEstimate('estimateTitle',label+'输入 '+(verified===null?'≈ ':'')+fmt(n)+' tokens'+(missing?' · 待核算':n?' · 未命中约 '+cents(cold):''));
- const lines=['本次选取 '+selected.turns.length+' 轮历史'+(n>272000?' · 长上下文费率':'')];
- if(verified===null){
-  lines.push('历史约 '+fmt(f.history)+' · 草稿约 '+fmt(f.draft)+' tokens');
-  if(f.prefix)lines.push('历史含上次实测输入 '+fmt(f.prefix)+' tokens');
-  if(missing)lines.push('尚未计入 '+f.missing.join('、')+'，请用下方按钮核算。');
- }
- if(n&&!missing){
-  if(n>=1024){
-   lines.push('无命中、全部写入 30 分钟缓存 ≈ '+cents(cold));
-   if(prefix)lines.push('若上次输入全部命中、其余写入 ≈ '+cents(prefix*read+(n-prefix)*write));
-  }else lines.push('普通输入 ≈ '+cents(cold));
-  lines.push('仅估输入费，不含输出、工具执行或执行后新增的内容。');
- }
- displayEstimate('estimateInfo',lines.join('\n'));
+ stopPriceClock();
+ refreshPrice=()=>{
+  clearTimeout(priceTimer);
+  const now=Date.now(),last=selected.turns.at(-1),when=stamp(last?.sentAt);
+  const state=coverage(selected.turns,prefix,now);
+  const hit=state.hit;
+  const amount=hit?hit*read+(n-hit)*write:cold;
+  const mode=hit?'按命中':n>=1024?'按未命中':'输入费';
+  displayEstimate('estimateTitle',label+'输入 '+(verified===null?'≈ ':'')+fmt(n)+' tokens'+(missing?' · 待核算':n?' · '+mode+'约 '+cents(amount):''));
+  const lines=['本次选取 '+selected.turns.length+' 轮历史'+(n>272000?' · 长上下文费率':'')];
+  if(verified===null){
+   lines.push('历史约 '+fmt(f.history)+' · 草稿约 '+fmt(f.draft)+' tokens');
+   if(f.prefix)lines.push('历史含上次实测输入 '+fmt(f.prefix)+' tokens');
+   if(missing)lines.push('尚未计入 '+f.missing.join('、')+'，请用下方按钮核算。');
+  }
+  if(last)lines.push(when?'上次请求 '+when:'上次请求时间未知');
+  if(n&&!missing){
+   if(n>=1024){
+    if(hit){
+     lines.push('预计命中 '+fmt(hit)+' tokens · '+(now<state.short?'30 分钟内':'12 小时写入部分')+'，按命中约 '+cents(amount));
+     if(state.next)lines.push('下次重估时间 '+stamp(state.next));
+    }else if(prefix&&when&&now>=state.short&&state.short)lines.push('已过预计缓存期，按未命中估算');
+    else if(!prefix&&last)lines.push('无法确认可复用前缀，按未命中估算');
+    lines.push('无命中、全部写入 30 分钟缓存 ≈ '+cents(cold));
+    if(prefix)lines.push('若上次输入全部命中、其余写入 ≈ '+cents(prefix*read+(n-prefix)*write));
+   }else lines.push('普通输入 ≈ '+cents(cold));
+   lines.push('仅估输入费，缓存命中以实际返回为准。不含输出及工具使用费。');
+  }
+  displayEstimate('estimateInfo',lines.join('\n'));
+  if(state.next>now)priceTimer=setTimeout(resumePriceClock,Math.max(1,state.next-Date.now()));
+ };
+ refreshPrice();
  $('verify').disabled=!!countJob||loading||!auth||(!t.q&&!t.images.length);
 }
 function resetEstimate(){
+ stopPriceClock();
  clearTimeout(estimateTimer);
  resetCountOnly();
  $('estimate').hidden=!!controller;
@@ -498,6 +562,7 @@ function resetEstimate(){
 $('msg').oncompositionstart=()=>{composing=true;clearTimeout(estimateTimer)};
 $('msg').oncompositionend=()=>{composing=false;typingEstimate()};
 function typingEstimate(){
+ stopPriceClock();
  clearTimeout(estimateTimer);
  resetCountOnly();
  if(controller||!current)return;
@@ -568,6 +633,7 @@ async function send(){
  const q=$('msg').value.trim();if(loading||(!q&&!images.length))return;
  if(!auth)return $('settings').click();
  const t=pendingTurn(),bodyRequest=prepare(t);
+ t.sentAt=Date.now();
  images=[];preview();
  current.turns.push(t);chats=[current,...chats.filter(c=>c!==current)];
  controller=new AbortController();$('notice').textContent='';draft('');save();render();
