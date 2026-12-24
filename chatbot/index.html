@@ -77,7 +77,7 @@ body.locked #gate{display:flex;overflow:auto;width:100%;padding:20px;background:
 <button>测试连接 · ping</button><button>帮我审查一段代码</button><button>检查论证中的假设</button>
 </div><div class="wrap" id="log"></div></div>
 <div class="wrap"><div id="warning" role="alert"></div><div id="notice" role="status"></div>
-<div id="tools" class="row"><label><input type="checkbox" id="web" checked>联网搜索</label><label><input type="checkbox" id="python">Python</label><small>按需调用 · 另计费</small></div><div id="box"><div id="previews" class="photos"></div><textarea id="msg" rows="2" aria-label="消息" placeholder="输入消息…"></textarea>
+<div id="tools" class="row"><label><input type="checkbox" id="web" autocomplete="off">联网搜索</label><label><input type="checkbox" id="python">Python</label><small>按需调用 · 另计费</small></div><div id="box"><div id="previews" class="photos"></div><textarea id="msg" rows="2" aria-label="消息" placeholder="输入消息…"></textarea>
 <div class="row controls"><input hidden id="photos" type="file" multiple accept="image/png,image/jpeg,image/webp">
 <button id="attach" title="添加图片或粘贴截图" aria-label="添加图片"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="3" width="20" height="18" rx="3"/><circle cx="8" cy="9" r="1.6"/><path d="M3 18l6-5 4 3 4-5 5 6"/></svg><span>图片</span></button>
 <select id="effort" aria-label="Reasoning Effort 推理强度" title="Reasoning Effort · 推理强度"><option value="">推理 · 默认</option><option value="none" id="none" hidden disabled>none</option><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select>
@@ -88,7 +88,7 @@ body.locked #gate{display:flex;overflow:auto;width:100%;padding:20px;background:
 <form id="login" autocomplete="off">
 <div class="brand"><svg width="30" height="32" viewBox="0 0 32 32" fill="currentColor"><path d="M2 30Q12 0 31 2Q30 13 24 17L16 18L21 20Q17 25 8 25L25 7Q12 16 4 31Z"/></svg>Quill</div>
 <h2 id="title">输入 OpenAI API Key</h2>
-<p>密钥只发送给 api.openai.com。联网搜索默认开启，可能向搜索服务发送查询。模型和工具调用按 API 计费。</p>
+<p>密钥只发送给 api.openai.com。联网搜索默认关闭，开启后可能向搜索服务发送查询。模型和工具调用按 API 计费。</p>
 <input id="secret" aria-label="OpenAI API Key" type="password" placeholder="sk-…" autocomplete="off" autocapitalize="none" spellcheck="false" required autofocus>
 <label class="row"><input type="checkbox" id="remember">在此标签页记住密钥</label>
 <small id="hint">刷新后需要重新输入。请仅在可信设备上使用。</small>
