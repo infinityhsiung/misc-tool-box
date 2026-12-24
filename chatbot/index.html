@@ -53,10 +53,18 @@ body.locked #gate{display:flex;overflow:auto;width:100%;padding:20px;background:
 #zoom::backdrop{background:#101512dd}#large{display:block;max-width:95vw;max-height:90dvh}
 #closeZoom{width:36px;height:36px}
 #attach{display:flex;align-items:center;gap:6px;color:var(--green)}
-.controls select{background:#f4f5f1;padding:8px}
+.controls{gap:10px}
+.controls select{
+ -webkit-appearance:none;appearance:none;
+ background:#f4f5f1 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.75 6 6.25 10.5 1.75' fill='none' stroke='%2358655c' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 12px center no-repeat;
+ padding:0 32px 0 14px;height:42px;line-height:1.4;flex:0 1 128px;border-radius:12px
+}
+.controls select:hover{background-color:#e9ede6}
 #box.drag{border:2px dashed var(--green)}
 #send{flex:none}
-@media(max-width:540px){#attach span{display:none}#attach{padding:8px 4px}.controls{gap:4px}.controls select{font-size:13px;padding:8px 3px}#box{padding:10px}#send{width:34px;height:34px}}
+@media(max-width:540px){#attach span{display:none}#attach{padding:10px 6px;flex:none}.controls{gap:8px}.controls select{font-size:13px;padding:0 28px 0 12px;background-position:right 10px center}#box{padding:10px}#send{width:38px;height:38px}}
+@media(max-width:365px){.controls{gap:6px}.controls select{padding:0 24px 0 9px;background-position:right 8px center}}
+@media(max-width:340px){.controls{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}.controls select{grid-row:1;width:100%}#attach,#send{grid-row:2}#attach span{display:inline}}
 #tools{margin:6px 0 9px;gap:14px;flex-wrap:wrap;font-size:13px}#tools label{display:flex;align-items:center;gap:5px;cursor:pointer}#tools input{margin:0;accent-color:var(--green);width:15px;height:15px}#tools small{margin-left:auto}
 .cite{color:var(--green);font-size:14px;background:#e5f1eb;text-decoration:underline;padding:1px 5px;border-radius:5px}#stats{text-align:center}
 @media(max-width:380px){#tools{gap:8px}#tools small{font-size:11px}}
