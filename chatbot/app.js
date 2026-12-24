@@ -136,7 +136,7 @@ function finish(t,output){
  let answer='',refs=[],calls=[];
  for(const item of output||[]){
   if(item.type==='web_search_call'||item.type==='code_interpreter_call'){
-   calls.push({name:item.type==='web_search_call'?'联网搜索':'Python',status:item.status,code:item.code});continue;
+   calls.push({id:item.id,name:item.type==='web_search_call'?'联网搜索':'Python',status:item.status,code:item.code});continue;
   }
   if(item.type!=='message')continue;
   for(const p of item.content||[]){
@@ -242,14 +242,30 @@ function price(t){
  if(!count(amount))return null;
  return {amount,tokens,parts,writes,notes,lower};
 }
-function dollars(amount){
- return '$'+(amount/1e8).toFixed(8).replace(/(\.\d{5,7}?)0+$/,'$1');
+// Integer amounts use millionths of a cent. Standard web search: 1 cent per call.
+const SEARCH_FEE=1_000_000;
+function cents(amount){
+ return (amount/1e6).toFixed(6).replace(/(\.\d{2,5}?)0+$/,'$1')+'¢';
+}
+function toolCost(t){
+ const seen=new Set();
+ let searches=0,python=false,unknown=false;
+ for(const c of Array.isArray(t.calls)?t.calls:[]){
+  if(c?.name==='Python'){python=true;continue}
+  if(c?.name!=='联网搜索')continue;
+  if(c.status!=='completed'){unknown=true;continue}
+  if(c.id&&seen.has(c.id))continue;
+  if(c.id)seen.add(c.id);
+  searches++;
+ }
+ if((t.web||t.python)&&!Array.isArray(t.calls))unknown=true;
+ return {searches,amount:searches*SEARCH_FEE,python,unknown};
 }
 function breakdown(p){
  const names=['普通输入','缓存读取','写入 30 分钟','写入 12 小时','输出'];
- const lines=names.map((name,k)=>name+'  '+p.tokens[k].toLocaleString()+'  '+dollars(p.parts[k]));
+ const lines=names.map((name,k)=>name+'  '+p.tokens[k].toLocaleString()+'  '+cents(p.parts[k]));
  if(p.lower){
-  lines[0]='未命中输入（按普通价）  '+p.tokens[0].toLocaleString()+'  '+dollars(p.parts[0]);
+  lines[0]='未命中输入（按普通价）  '+p.tokens[0].toLocaleString()+'  '+cents(p.parts[0]);
   lines.splice(2,2);
  }
  return [...lines,...p.notes].join('\n');
@@ -268,7 +284,8 @@ function render(){
  $('del').disabled=!!controller||!turns.length;
  $('send').textContent=controller?'■':'↑';
  $('send').ariaLabel=controller?'停止':'发送';
- let total=0, cost=0, count=0, lower=false, partial=false, assumed=false;
+ let total=0,cost=0,count=0,lower=false,partial=false,assumed=false;
+ let searches=0,python=false,unverified=false;
  for(const t of turns){
   const q=el('article',t.q);q.className='user body';
   if(t.images?.length){const pics=el('div');pics.className='photos';showImages(pics,t.images);q.append(pics)}
@@ -281,25 +298,45 @@ function render(){
   if(!controller){
    const edit=el('button','重新编辑问题');edit.onclick=()=>{images=[...(t.images||[])];preview();draft(t.q)};a.append(edit);
   }
-  if(t.usage){
+  const tools=toolCost(t);
+  if(t.usage||tools.searches||tools.python){
    const u=t.usage,p=price(t),d=el('details');
-   total+=Number(u.total_tokens) || (Number(u.input_tokens)+Number(u.output_tokens)||0);
+   total+=Number(u?.total_tokens) || (Number(u?.input_tokens)+Number(u?.output_tokens)||0);
    if(p){
     cost+=p.amount;count++;
     lower||=p.lower;assumed||=!p.lower&&p.notes.length>0;
    }else partial=true;
-   const read=u.input_tokens_details?.cached_tokens??(u.input_tokens<1024?0:'未知');
-   const written=p&&!p.lower?p.writes:'未知';
-   const fee=p?(p.lower?'至少 ':'约 ')+dollars(p.amount)+(p.notes.length?' *':''):'费用未知';
-   d.append(el('summary','输入 '+u.input_tokens+' · 命中 '+read+' · 写入 '+written+' · 输出 '+u.output_tokens+' · '+fee));
-   if(p)d.append(el('pre',breakdown(p)));
-   d.append(el('pre',JSON.stringify(u,null,2)));
+   searches+=tools.searches;cost+=tools.amount;
+   python||=tools.python;unverified||=tools.unknown;
+   const parts=[];
+   if(u){
+    const read=u.input_tokens_details?.cached_tokens??(u.input_tokens<1024?0:'未知');
+    parts.push('输入 '+u.input_tokens,'命中 '+read,'写入 '+(p&&!p.lower?p.writes:'未知'),'输出 '+u.output_tokens);
+   }
+   if(tools.searches)parts.push('搜索 × '+tools.searches);
+   const sum=(p?.amount??0)+tools.amount;
+   const fee=p||tools.searches?(p?.lower?'至少 ':'约 ')+cents(sum):'费用未知';
+   parts.push(fee+(p?.notes.length?' *':''));
+   if(!p)parts.push('Token 费未知');
+   if(tools.python)parts.push('未含 Python 容器费');
+   if(tools.unknown)parts.push('工具用量不完整');
+   d.append(el('summary',parts.join(' · ')));
+   const lines=p?[breakdown(p),'Token 小计  '+cents(p.amount)]:['Token 费未知'];
+   if(tools.searches)lines.push('联网搜索 × '+tools.searches+'  '+cents(tools.amount));
+   if(tools.python)lines.push('Python 容器费未计入');
+   if(tools.unknown)lines.push('仅统计已确认完成的搜索');
+   if(p||tools.searches)lines.push('已统计合计  '+fee);
+   d.append(el('pre',lines.join('\n')));
+   if(u)d.append(el('pre',JSON.stringify(u,null,2)));
    a.append(d);
   }else if(t.done||t!==turns.at(-1)||!controller)partial=true;
   $('log').append(q,a);
  }
- const note=['仅 Token',lower?'写入量缺失':null,assumed?'部分按默认期限':null,partial?'部分请求未计入':null].filter(Boolean).join('，');
- $('stats').textContent=total?'累计 '+total.toLocaleString()+' tokens'+(count?' · '+(lower?'至少 ':'约 ')+dollars(cost)+'（'+note+'）':' · 费用未知'):partial?'未取得用量':'Enter 发送 · Shift + Enter 换行';
+ const notes=[python&&'未含 Python 容器费',unverified&&'工具用量不完整',lower&&'写入量缺失',assumed&&'部分按默认期限',partial&&'部分用量未计入'].filter(Boolean);
+ const stats=['累计 '+total.toLocaleString()+' tokens'];
+ if(searches)stats.push('搜索 × '+searches);
+ stats.push(count||searches?(lower?'至少 ':'约 ')+cents(cost):'费用未知');
+ $('stats').textContent=total||count||searches||python?stats.join(' · ')+(notes.length?'（'+notes.join('，')+'）':''):partial?'未取得用量':'Enter 发送 · Shift + Enter 换行';
  bottom();
 }
 function draft(s){$('msg').value=s;$('msg').oninput();$('msg').focus()}
