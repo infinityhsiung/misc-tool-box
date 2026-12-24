@@ -75,7 +75,7 @@ function showImages(node,items,edit=false){
 }
 $('closeZoom').onclick=()=>$('zoom').close();
 $('zoom').onclose=()=>$('large').removeAttribute('src');
-function preview(){showImages($('previews'),images,true)}
+function preview(){showImages($('previews'),images,true);resetEstimate()}
 function readImage(file){
  return new Promise((resolve,reject)=>{
   const reader=new FileReader();
@@ -92,7 +92,7 @@ function readImage(file){
 async function attach(files){
  if(!files.length||loading||controller||!auth)return;
  const owner=current;
- loading=true;$('send').disabled=true;$('notice').textContent='正在读取图片…';
+ loading=true;resetEstimate();$('send').disabled=true;$('notice').textContent='正在读取图片…';
  try{
   if(files.some(f=>!['image/jpeg','image/png','image/webp'].includes(f.type)))throw Error('支持 PNG、JPEG、WebP 图片。');
   if(images.reduce((n,s)=>n+s.length*.75,0)+files.reduce((n,f)=>n+f.size,0)>20*1024*1024)throw Error('每条消息的图片合计请控制在 20 MiB 内。');
@@ -101,7 +101,7 @@ async function attach(files){
   if(current===owner&&auth){images.push(...results);preview()}
   $('notice').textContent='';
  }catch(e){$('notice').textContent=e.message}
- finally{loading=false;$('send').disabled=false;$('photos').value=''}
+ finally{loading=false;$('send').disabled=false;$('photos').value='';resetEstimate()}
 }
 $('attach').onclick=()=>$('photos').click();
 $('photos').onchange=()=>attach([...$('photos').files]);
@@ -123,7 +123,7 @@ function setEffort(){
  if(hide&&$('effort').value==='none')$('effort').value='';
  $('none').disabled=$('none').hidden=hide;
 }
-$('model').onchange=$('web').onchange=$('python').onchange=setEffort;
+$('model').onchange=$('web').onchange=$('python').onchange=()=>{setEffort();resetEstimate()};
 function request(t,input){
  const body={model:t.model,input,stream:true,store:false},tools=[];
  if(t.effort)body.reasoning={effort:t.effort};
@@ -337,7 +337,7 @@ function render(){
  if(searches)stats.push('搜索 × '+searches);
  stats.push(count||searches?(lower?'至少 ':'约 ')+cents(cost):'费用未知');
  $('stats').textContent=total||count||searches||python?stats.join(' · ')+(notes.length?'（'+notes.join('，')+'）':''):partial?'未取得用量':'Enter 发送 · Shift + Enter 换行';
- bottom();
+ resetEstimate();bottom();
 }
 function draft(s){$('msg').value=s;$('msg').oninput();$('msg').focus()}
 function choose(c){
@@ -345,7 +345,7 @@ function choose(c){
  current=c||{turns:[]};document.body.classList.remove('open');$('notice').textContent='';
  images=[];preview();draft('');render();
 }
-$('msg').oninput=()=>{const m=$('msg');m.style.height='auto';m.style.height=m.scrollHeight+'px'};
+$('msg').oninput=()=>{const m=$('msg');m.style.height='auto';m.style.height=m.scrollHeight+'px';typingEstimate()};
 $('new').onclick=$('add').onclick=()=>choose();
 $('menu').onclick=()=>document.body.classList.add('open');
 $('shade').onclick=()=>document.body.classList.remove('open');
@@ -368,6 +368,7 @@ function rememberHint(){
 }
 $('remember').onchange=rememberHint;
 function lock(message=''){
+ resetEstimate();
  document.body.classList.remove('open');
  document.body.classList.add('locked');
  $('secret').value='';
@@ -380,7 +381,7 @@ function lock(message=''){
 function unlock(){
  $('secret').value='';
  document.body.classList.remove('locked');
- bottom();$('msg').focus();
+ resetEstimate();bottom();$('msg').focus();
 }
 function clearKey(message=''){
  auth=null;
@@ -403,10 +404,128 @@ $('login').onsubmit=e=>{
  }
  auth={key,remember};unlock();
 };
-function context(turns,n){
- const valid=turns.filter(t=>t.done);
- return (n<0?[]:valid.slice(-n)).flatMap(t=>[userMessage(t),{role:'assistant',content:t.a}]);
+// Estimates stay on this device. Only the explicit count button sends a draft.
+const estimates=new WeakMap();
+let countJob=null,estimateTimer;
+function textSize(s){
+ if(!s)return 0;
+ let units=0;
+ for(const part of s.matchAll(/[A-Za-z]+(?:'[a-z]+)?|[0-9]+|[\p{Script=Han}]+|[ \t]+|\n+|./gu)){
+  const v=part[0];
+  if(/^[A-Za-z]/.test(v))units+=Math.ceil(v.length/5);
+  else if(/^[0-9]/.test(v))units+=Math.ceil(v.length/3);
+  else if(/^[ \t]/.test(v))units+=Math.floor(v.length/4);
+  else if(/^\n/.test(v))units+=Math.ceil(v.length/2);
+  else if(/^\p{Script=Han}/u.test(v))units+=v.length*.85;
+  else units+=v.length;
+ }
+ return Math.max(1,Math.ceil(units));
 }
+function historySize(t){
+ if(!estimates.has(t))estimates.set(t,textSize(t.q)+textSize(t.a)+12);
+ return estimates.get(t);
+}
+function selection(turns,n){
+ const valid=turns.filter(t=>t.done);
+ const start=n<0?valid.length:n?Math.max(0,valid.length-n):0;
+ return {start,turns:valid.slice(start)};
+}
+function pendingTurn(){
+ return {q:$('msg').value.trim(),a:'',model:$('model').value,done:false,images,effort:$('effort').value,web:$('web').checked,python:$('python').checked};
+}
+function prepare(t){
+ const selected=selection(current.turns,Number($('limit').value));
+ t.historyStart=selected.start;
+ const input=selected.turns.flatMap(v=>[userMessage(v),{role:'assistant',content:v.a}]);
+ input.push(userMessage(t));
+ return request(t,input);
+}
+function forecast(t,selected){
+ const {start,turns}=selected,last=turns.at(-1);
+ // Reuse reported input length only if the same entire prefix is still sent.
+ const same=last&&last.historyStart===start&&last.model===t.model&&last.effort===t.effort&&
+  last.web===t.web&&last.python===t.python&&!last.calls?.length&&
+  Number.isSafeInteger(last.usage?.input_tokens)&&last.usage.input_tokens>0;
+ const prefix=same?last.usage.input_tokens:0;
+ const history=same?prefix+textSize(last.a)+6:turns.reduce((sum,v)=>sum+historySize(v),0);
+ const draft=(t.q||t.images.length)?textSize(t.q)+6:0;
+ const pictures=t.images.length+(same?0:turns.reduce((n,v)=>n+(v.images?.length||0),0));
+ const missing=[];
+ if(pictures)missing.push(pictures+' 张图片');
+ if(!same&&t.web)missing.push('搜索工具定义');
+ if(!same&&t.python)missing.push('Python 工具定义');
+ return {prefix,history,draft,missing,count:history+draft};
+}
+function showForecast(verified=null){
+ const t=pendingTurn(),selected=selection(current.turns,Number($('limit').value));
+ const f=forecast(t,selected),n=verified??f.count;
+ const missing=verified===null&&f.missing.length>0;
+ const [ordinary,read,write]=rates.get(t.model)[n>272000?1:0];
+ const prefix=f.prefix>=1024&&f.prefix<=n?f.prefix:0;
+ const cold=n*(n>=1024?write:ordinary);
+ const label=verified!==null?'已核算':missing?'部分预估':'预估';
+ const fmt=x=>x.toLocaleString('en-US');
+ $('estimateTitle').textContent=label+'输入 '+(verified===null?'≈ ':'')+fmt(n)+' tokens'+(missing?' · 待核算':n?' · 未命中约 '+cents(cold):'');
+ const lines=['本次选取 '+selected.turns.length+' 轮历史'+(n>272000?' · 长上下文费率':'')];
+ if(verified===null){
+  lines.push('历史约 '+fmt(f.history)+' · 草稿约 '+fmt(f.draft)+' tokens');
+  if(f.prefix)lines.push('历史含上次实测输入 '+fmt(f.prefix)+' tokens');
+  if(missing)lines.push('尚未计入 '+f.missing.join('、')+'，请用下方按钮核算。');
+ }
+ if(n&&!missing){
+  if(n>=1024){
+   lines.push('无命中、全部写入 30 分钟缓存 ≈ '+cents(cold));
+   if(prefix)lines.push('若上次输入全部命中、其余写入 ≈ '+cents(prefix*read+(n-prefix)*write));
+  }else lines.push('普通输入 ≈ '+cents(cold));
+  lines.push('仅估输入费，不含输出、工具执行或执行后新增的内容。');
+ }
+ $('estimateInfo').textContent=lines.join('\n');
+ $('verify').disabled=!!countJob||loading||!auth||(!t.q&&!t.images.length);
+}
+function resetEstimate(){
+ clearTimeout(estimateTimer);
+ resetCountOnly();
+ $('estimate').hidden=!!controller;
+ if(controller){$('estimate').open=false;return}
+ if(current)showForecast();
+}
+function typingEstimate(){
+ resetCountOnly();
+ $('verify').disabled=true;
+ $('estimateTitle').textContent='正在估算输入…';
+ $('estimateInfo').textContent='';
+ clearTimeout(estimateTimer);
+ if(!controller&&current)estimateTimer=setTimeout(()=>showForecast(),120);
+}
+function resetCountOnly(){
+ if(countJob){countJob.abort();countJob=null}
+ $('countNote').textContent='';
+}
+$('verify').onclick=async()=>{
+ if(controller||countJob||loading||!auth)return;
+ const t=pendingTurn();if(!t.q&&!t.images.length)return;
+ clearTimeout(estimateTimer);
+ showForecast();
+ const job=countJob=new AbortController();
+ const body=prepare(t);delete body.stream;delete body.store;
+ $('verify').disabled=true;$('countNote').textContent='正在核算…';
+ const timeout=setTimeout(()=>job.abort(),30000);
+ try{
+  const r=await fetch(api+'/input_tokens',{method:'POST',credentials:'omit',redirect:'error',signal:job.signal,
+   headers:{'Content-Type':'application/json',Authorization:'Bearer '+auth.key},body:JSON.stringify(body)});
+  if(!r.ok)throw Error(r.status===403?'当前密钥没有计数权限':'核算失败（HTTP '+r.status+'）');
+  const data=await r.json();
+  if(!Number.isSafeInteger(data.input_tokens)||data.input_tokens<0)throw Error('未返回有效用量');
+  if(countJob!==job)return;
+  showForecast(data.input_tokens);$('countNote').textContent='已按当前请求核算，未生成回答。';
+ }catch(e){
+  if(countJob===job)$('countNote').textContent=(job.signal.aborted?'核算超时':e instanceof TypeError?'无法连接计数接口':e.message)+'，仍显示本地预估。';
+ }finally{
+  clearTimeout(timeout);
+  if(countJob===job){countJob=null;$('verify').disabled=false}
+ }
+};
+$('limit').onchange=$('effort').onchange=resetEstimate;
 async function stream(reader,t,paint){
  let pending='';
  while(true){
@@ -438,8 +557,7 @@ async function send(){
  if(controller)return controller.abort();
  const q=$('msg').value.trim();if(loading||(!q&&!images.length))return;
  if(!auth)return $('settings').click();
- const t={q,a:'',model:$('model').value,done:false,images,effort:$('effort').value,web:$('web').checked,python:$('python').checked};
- const input=context(current.turns,Number($('limit').value));input.push(userMessage(t));
+ const t=pendingTurn(),bodyRequest=prepare(t);
  images=[];preview();
  current.turns.push(t);chats=[current,...chats.filter(c=>c!==current)];
  controller=new AbortController();$('notice').textContent='';draft('');save();render();
@@ -447,7 +565,7 @@ async function send(){
  try{
   const res=await fetch(api,{method:'POST',redirect:'error',credentials:'omit',signal:controller.signal,
    headers:{'Content-Type':'application/json',Authorization:'Bearer '+auth.key},
-   body:JSON.stringify(request(t,input))});
+   body:JSON.stringify(bodyRequest)});
   if(res.status===401){
    clearKey('密钥验证失败，请重新输入。原问题已保留。');
    return;

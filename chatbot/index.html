@@ -69,6 +69,12 @@ body.locked #gate{display:flex;overflow:auto;width:100%;padding:20px;background:
 .cite{color:var(--green);font-size:14px;background:#e5f1eb;text-decoration:underline;padding:1px 5px;border-radius:5px}#stats{text-align:center}
 @media(max-width:380px){#tools{gap:8px}#tools small{font-size:11px}}
 .installed main,.installed aside,.installed #gate,.installed #scroll,.installed nav,.installed .photos,.installed pre{touch-action:pan-x pan-y}
+#estimate{margin-top:4px;font-variant-numeric:tabular-nums}
+#estimateTitle{padding:5px 2px;color:var(--green);font-weight:500;overflow-wrap:anywhere}
+#estimateBody{padding:10px 12px;max-height:min(25dvh,220px);overflow:auto;background:#eef2ed;border-radius:12px;font-size:13px}
+#estimateInfo{white-space:pre-line;margin-bottom:4px}
+#verify{font-size:13px;border:1px solid #c7d6ca;color:var(--green);background:white;margin-top:7px;padding:6px 10px}
+@media(max-height:560px){#estimateBody{max-height:19dvh}#tools{margin:2px 0}footer{padding-block:3px}textarea{max-height:16dvh}}
 </style></head>
 <body class="locked">
 <div id="shade"></div>
@@ -85,7 +91,12 @@ body.locked #gate{display:flex;overflow:auto;width:100%;padding:20px;background:
 <button>测试连接 · ping</button><button>帮我审查一段代码</button><button>检查论证中的假设</button>
 </div><div class="wrap" id="log"></div></div>
 <div class="wrap"><div id="warning" role="alert"></div><div id="notice" role="status"></div>
-<div id="tools" class="row"><label><input type="checkbox" id="web" autocomplete="off">联网搜索</label><label><input type="checkbox" id="python">Python</label><small>搜索 1¢/次 · 容器另计</small></div><div id="box"><div id="previews" class="photos"></div><textarea id="msg" rows="2" aria-label="消息" placeholder="输入消息…"></textarea>
+<details id="estimate">
+<summary id="estimateTitle">预估输入</summary>
+<div id="estimateBody"><div id="estimateInfo"></div>
+<small>实时估算在本机完成。点击核算会把所选历史、草稿、图片及工具设置发送至 OpenAI，仅计数。</small>
+<div><button id="verify" type="button" disabled>向 OpenAI 核算</button> <small id="countNote" role="status"></small></div></div>
+</details><div id="tools" class="row"><label><input type="checkbox" id="web" autocomplete="off">联网搜索</label><label><input type="checkbox" id="python">Python</label><small>搜索 1¢/次 · 容器另计</small></div><div id="box"><div id="previews" class="photos"></div><textarea id="msg" rows="2" aria-label="消息" placeholder="输入消息…"></textarea>
 <div class="row controls"><input hidden id="photos" type="file" multiple accept="image/png,image/jpeg,image/webp">
 <button id="attach" title="添加图片或粘贴截图" aria-label="添加图片"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="3" width="20" height="18" rx="3"/><circle cx="8" cy="9" r="1.6"/><path d="M3 18l6-5 4 3 4-5 5 6"/></svg><span>图片</span></button>
 <select id="effort" aria-label="Reasoning Effort 推理强度" title="Reasoning Effort · 推理强度"><option value="">推理 · 默认</option><option value="none" id="none" hidden disabled>none</option><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select>
@@ -104,4 +115,4 @@ body.locked #gate{display:flex;overflow:auto;width:100%;padding:20px;background:
 <button class="primary" id="connect" disabled type="submit">开始对话 →</button>
 <div class="row"><button type="button" id="disconnect" hidden>清除密钥</button><button type="button" id="cancel" class="push" hidden>返回对话</button></div>
 </form></section>
-<script src="app.js?v=pricing-3"></script></body></html>
+<script src="app.js?v=forecast-1"></script></body></html>
