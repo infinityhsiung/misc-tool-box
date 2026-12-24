@@ -406,7 +406,11 @@ $('login').onsubmit=e=>{
 };
 // Estimates stay on this device. Only the explicit count button sends a draft.
 const estimates=new WeakMap();
-let countJob=null,estimateTimer;
+let countJob=null,estimateTimer,verifiedEstimate=false,composing=false;
+function displayEstimate(id,value){
+ const node=$(id);
+ if(node.textContent!==value)node.textContent=value;
+}
 function textSize(s){
  if(!s)return 0;
  let units=0;
@@ -465,7 +469,8 @@ function showForecast(verified=null){
  const cold=n*(n>=1024?write:ordinary);
  const label=verified!==null?'已核算':missing?'部分预估':'预估';
  const fmt=x=>x.toLocaleString('en-US');
- $('estimateTitle').textContent=label+'输入 '+(verified===null?'≈ ':'')+fmt(n)+' tokens'+(missing?' · 待核算':n?' · 未命中约 '+cents(cold):'');
+ verifiedEstimate=verified!==null;
+ displayEstimate('estimateTitle',label+'输入 '+(verified===null?'≈ ':'')+fmt(n)+' tokens'+(missing?' · 待核算':n?' · 未命中约 '+cents(cold):''));
  const lines=['本次选取 '+selected.turns.length+' 轮历史'+(n>272000?' · 长上下文费率':'')];
  if(verified===null){
   lines.push('历史约 '+fmt(f.history)+' · 草稿约 '+fmt(f.draft)+' tokens');
@@ -479,7 +484,7 @@ function showForecast(verified=null){
   }else lines.push('普通输入 ≈ '+cents(cold));
   lines.push('仅估输入费，不含输出、工具执行或执行后新增的内容。');
  }
- $('estimateInfo').textContent=lines.join('\n');
+ displayEstimate('estimateInfo',lines.join('\n'));
  $('verify').disabled=!!countJob||loading||!auth||(!t.q&&!t.images.length);
 }
 function resetEstimate(){
@@ -489,17 +494,22 @@ function resetEstimate(){
  if(controller){$('estimate').open=false;return}
  if(current)showForecast();
 }
+// Keep both the summary and expanded detail stable across keystrokes and IME edits.
+$('msg').oncompositionstart=()=>{composing=true;clearTimeout(estimateTimer)};
+$('msg').oncompositionend=()=>{composing=false;typingEstimate()};
 function typingEstimate(){
- resetCountOnly();
- $('verify').disabled=true;
- $('estimateTitle').textContent='正在估算输入…';
- $('estimateInfo').textContent='';
  clearTimeout(estimateTimer);
- if(!controller&&current)estimateTimer=setTimeout(()=>showForecast(),120);
+ resetCountOnly();
+ if(controller||!current)return;
+ const disabled=loading||!auth||(!images.length&&!$('msg').value.trim());
+ if($('verify').disabled!==disabled)$('verify').disabled=disabled;
+ // A server count is valid only for the exact draft that was checked.
+ if(verifiedEstimate){showForecast();return}
+ if(!composing)estimateTimer=setTimeout(()=>showForecast(),400);
 }
 function resetCountOnly(){
  if(countJob){countJob.abort();countJob=null}
- $('countNote').textContent='';
+ displayEstimate('countNote','');
 }
 $('verify').onclick=async()=>{
  if(controller||countJob||loading||!auth)return;
