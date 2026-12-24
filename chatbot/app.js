@@ -204,12 +204,55 @@ function format(node,s){
   }
  });
 }
+// Standard USD per million tokens, scaled by 100 for integer arithmetic.
+// Columns: ordinary input, cache read, 30m write, 12h write, output.
+// https://developers.openai.com/api/docs/pricing
+const rates=new Map([
+ ['gpt-6.1-terra',[[100,5,125,250,500],[200,10,250,500,750]]],
+ ['gpt-6.2-sol',[[200,10,250,500,1000],[400,20,500,1000,1500]]],
+ ['gpt-6.3-astra',[[800,40,1000,2000,4000],[1600,80,2000,4000,6000]]]
+]);
 function price(t){
- const u=t.usage,r=new Map([['gpt-6.2-sol',2],['gpt-6.1-terra',1],['gpt-6.3-astra',8]]).get(t.model);
- if(!u||!r)return null;
- const i=u.input_tokens,o=u.output_tokens,c=u.input_tokens_details?.cached_tokens||0,long=i>272000;
- if(![i,o,c].every(Number.isFinite))return null;
- return r*((i-c+c*.05)*(long?2:1)+o*(long?7.5:5))/1e6;
+ const u=t.usage,rate=rates.get(t.model)?.[u?.input_tokens>272000?1:0];
+ if(!u||!rate)return null;
+ const i=u.input_tokens,o=u.output_tokens,d=u.input_tokens_details||{};
+ const c=d.cached_tokens??0,split=d.cache_write_tokens_details;
+ const count=n=>Number.isSafeInteger(n)&&n>=0;
+ if(![i,o,c].every(count)||c>i)return null;
+ let short=split?.ttl_30m_tokens,long=split?.ttl_12h_tokens;
+ const w=d.cache_write_tokens;
+ if(![short,long,w].every(n=>n==null||count(n)))return null;
+ const notes=[];let lower=false;
+ if(d.cached_tokens==null&&i>=1024)return null;
+ if(short==null&&long==null){
+  // Quill does not override the API's default 30-minute retention.
+  short=w??0;long=0;
+  if(w>0)notes.push('未返回期限，按默认 30 分钟计算');
+  lower=w==null&&i>=1024&&c<i;
+  if(lower)notes.push('未返回写入量，仅显示费用下限');
+ }else if(short==null||long==null){
+  if(w==null)return null;
+  short??=w-long;long??=w-short;
+ }
+ const writes=short+long,ordinary=i-c-writes;
+ if(![short,long,ordinary].every(count)||(w!=null&&writes!==w))return null;
+ const tokens=[ordinary,c,short,long,o];
+ const parts=tokens.map((n,k)=>n*rate[k]);
+ const amount=parts.reduce((a,b)=>a+b,0);
+ if(!count(amount))return null;
+ return {amount,tokens,parts,writes,notes,lower};
+}
+function dollars(amount){
+ return '$'+(amount/1e8).toFixed(8).replace(/(\.\d{5,7}?)0+$/,'$1');
+}
+function breakdown(p){
+ const names=['普通输入','缓存读取','写入 30 分钟','写入 12 小时','输出'];
+ const lines=names.map((name,k)=>name+'  '+p.tokens[k].toLocaleString()+'  '+dollars(p.parts[k]));
+ if(p.lower){
+  lines[0]='未命中输入（按普通价）  '+p.tokens[0].toLocaleString()+'  '+dollars(p.parts[0]);
+  lines.splice(2,2);
+ }
+ return [...lines,...p.notes].join('\n');
 }
 function bottom(){const s=$('scroll');s.scrollTop=s.scrollHeight}
 function render(){
@@ -225,7 +268,7 @@ function render(){
  $('del').disabled=!!controller||!turns.length;
  $('send').textContent=controller?'■':'↑';
  $('send').ariaLabel=controller?'停止':'发送';
- let total=0, cost=0, count=0;
+ let total=0, cost=0, count=0, lower=false, partial=false, assumed=false;
  for(const t of turns){
   const q=el('article',t.q);q.className='user body';
   if(t.images?.length){const pics=el('div');pics.className='photos';showImages(pics,t.images);q.append(pics)}
@@ -240,14 +283,23 @@ function render(){
   }
   if(t.usage){
    const u=t.usage,p=price(t),d=el('details');
-   total+=Number(u.total_tokens)||0;
-   if(p!==null){cost+=p;count++}
-   d.append(el('summary','输入 '+u.input_tokens+' · 缓存命中 '+(u.input_tokens_details?.cached_tokens||0)+' · 输出 '+u.output_tokens+(p===null?'':' · 约 $'+p.toFixed(5))),el('pre',JSON.stringify(u,null,2)));
+   total+=Number(u.total_tokens) || (Number(u.input_tokens)+Number(u.output_tokens)||0);
+   if(p){
+    cost+=p.amount;count++;
+    lower||=p.lower;assumed||=!p.lower&&p.notes.length>0;
+   }else partial=true;
+   const read=u.input_tokens_details?.cached_tokens??(u.input_tokens<1024?0:'未知');
+   const written=p&&!p.lower?p.writes:'未知';
+   const fee=p?(p.lower?'至少 ':'约 ')+dollars(p.amount)+(p.notes.length?' *':''):'费用未知';
+   d.append(el('summary','输入 '+u.input_tokens+' · 命中 '+read+' · 写入 '+written+' · 输出 '+u.output_tokens+' · '+fee));
+   if(p)d.append(el('pre',breakdown(p)));
+   d.append(el('pre',JSON.stringify(u,null,2)));
    a.append(d);
-  }
+  }else if(t.done||t!==turns.at(-1)||!controller)partial=true;
   $('log').append(q,a);
  }
- $('stats').textContent=total?'累计 '+total.toLocaleString()+' tokens'+(count?' · 约 $'+cost.toFixed(5)+'（仅 Token，未计缓存写入差价）':''):'Enter 发送 · Shift + Enter 换行';
+ const note=['仅 Token',lower?'写入量缺失':null,assumed?'部分按默认期限':null,partial?'部分请求未计入':null].filter(Boolean).join('，');
+ $('stats').textContent=total?'累计 '+total.toLocaleString()+' tokens'+(count?' · '+(lower?'至少 ':'约 ')+dollars(cost)+'（'+note+'）':' · 费用未知'):partial?'未取得用量':'Enter 发送 · Shift + Enter 换行';
  bottom();
 }
 function draft(s){$('msg').value=s;$('msg').oninput();$('msg').focus()}
